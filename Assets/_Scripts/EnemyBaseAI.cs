@@ -680,9 +680,7 @@ public class EnemyBaseAI : MonoBehaviour
         Vector3 hitPt = collision.contactCount > 0 ? collision.GetContact(0).point : GetAimTargetPosition();
 
         AnimeAudioManager.PlayWallSplat();
-        AnimeBloodFX.SpawnBloodBurst(hitPt, -collision.relativeVelocity.normalized, 1.05f, castDecals: true);
-        if (collision.contactCount > 0)
-            AnimeBloodFX.SpawnSurfaceSplatter(hitPt, collision.GetContact(0).normal, 1.65f);
+        AnimeBloodFX.SpawnBloodBurst(hitPt, -collision.relativeVelocity.normalized, 1.05f);
         AnimeVFXLibrary.SpawnImpactFlare(
             hitPt + Vector3.back * 0.45f,
             new Color(5.5f, 5.2f, 4f, 1f),

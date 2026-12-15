@@ -442,8 +442,8 @@ public class CleaveSpell : SpellBase
 
                 if (isEnemyTarget)
                 {
-                    // Explosive anime blood spray + wall/ground splatters!
-                    AnimeBloodFX.SpawnBloodBurst(targetCenter, slashDir, (wasStaggeredExecution ? 1.45f : 1.15f) * styleBoost, castDecals: true);
+                    // Crisp anime crimson spray burst + delayed sever cross-flare
+                    AnimeBloodFX.SpawnBloodBurst(targetCenter, slashDir, (wasStaggeredExecution ? 1.45f : 1.15f) * styleBoost);
                     StartCoroutine(DelayedSeverCrossFlare(targetCenter, slashDir));
                 }
             }
