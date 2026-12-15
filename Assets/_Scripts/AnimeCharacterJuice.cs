@@ -95,8 +95,12 @@ public class AnimeCharacterJuice : MonoBehaviour
     private ParticleSystem wallSlideSparks;
     private ParticleSystem slamDiveWindFX;
     private ParticleSystem superChargeParticles;
+    private ParticleSystem vampireHoverParticles;
     private bool isSuperChargingVFX;
     private bool superChargePeakFlashed;
+    private bool isHoveringVFX;
+    private float hoverIKWeight;
+    private float hoverGhostTimer;
     private SkinnedMeshRenderer[] skinnedMeshes;
     private float afterimageTimer;
     private bool isSlidingVFX;
@@ -217,6 +221,67 @@ public class AnimeCharacterJuice : MonoBehaviour
         SetupWallSlideSparks();
         SetupSlamDiveWindFX();
         SetupSuperChargeParticles();
+        SetupVampireHoverParticles();
+    }
+
+    private void SetupVampireHoverParticles()
+    {
+        GameObject obj = new GameObject("VampireHoverMist");
+        obj.transform.SetParent(transform.parent != null ? transform.parent : transform, false);
+        obj.transform.localPosition = new Vector3(0f, 0.35f, -0.08f);
+
+        vampireHoverParticles = obj.AddComponent<ParticleSystem>();
+        vampireHoverParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        var main = vampireHoverParticles.main;
+        main.playOnAwake = false;
+        main.loop = true;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.85f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.35f, 1.35f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.36f);
+        main.gravityModifier = -0.32f; // Dark crimson-violet mist floats upward around the vampire's cloak!
+        main.startColor = new ParticleSystem.MinMaxGradient(
+            new Color(0.75f, 0.08f, 0.28f, 0.85f),
+            new Color(0.28f, 0.06f, 0.48f, 0.78f)
+        );
+        main.maxParticles = 60;
+
+        var em = vampireHoverParticles.emission;
+        em.rateOverTime = 36f;
+
+        var sh = vampireHoverParticles.shape;
+        sh.shapeType = ParticleSystemShapeType.Circle;
+        sh.radius = 0.62f;
+
+        var noise = vampireHoverParticles.noise;
+        noise.enabled = true;
+        noise.strength = 1.25f;
+        noise.frequency = 1.4f;
+        noise.scrollSpeed = 1.1f;
+
+        var colLife = vampireHoverParticles.colorOverLifetime;
+        colLife.enabled = true;
+        Gradient g = new Gradient();
+        g.SetKeys(
+            new[]
+            {
+                new GradientColorKey(new Color(0.95f, 0.14f, 0.34f), 0f),
+                new GradientColorKey(new Color(0.38f, 0.06f, 0.52f), 0.6f),
+                new GradientColorKey(new Color(0.12f, 0.02f, 0.18f), 1f)
+            },
+            new[]
+            {
+                new GradientAlphaKey(0f, 0f),
+                new GradientAlphaKey(0.85f, 0.2f),
+                new GradientAlphaKey(0f, 1f)
+            }
+        );
+        colLife.color = g;
+
+        var ren = vampireHoverParticles.GetComponent<ParticleSystemRenderer>();
+        ren.sharedMaterial = AnimeVFXLibrary.GlowOrbMat;
+        ren.sortingOrder = 21;
     }
 
     private void SetupSuperChargeParticles()
@@ -503,6 +568,23 @@ public class AnimeCharacterJuice : MonoBehaviour
         float targetCrouch = isCrouchingVFX ? 1f : 0f;
         crouchIKWeight = Mathf.Lerp(crouchIKWeight, targetCrouch, 1f - Mathf.Exp(-16f * dt));
 
+        float targetHover = isHoveringVFX ? 1f : 0f;
+        hoverIKWeight = Mathf.Lerp(hoverIKWeight, targetHover, 1f - Mathf.Exp(-12f * dt));
+
+        if (isHoveringVFX && enableAfterimages && Time.timeScale >= 0.05f)
+        {
+            hoverGhostTimer -= dt;
+            if (hoverGhostTimer <= 0f)
+            {
+                hoverGhostTimer = 0.22f;
+                SpawnAfterimageGhost(new Color(2.4f, 0.22f, 0.72f, 1f));
+            }
+        }
+        else
+        {
+            hoverGhostTimer = 0.05f;
+        }
+
         // Damped spring recovery for weighty landing knee-dip
         float dipForce = (-landingDipStiffness * landingDipOffset) - (landingDipDamping * landingDipVelocity);
         landingDipVelocity += dipForce * dt;
@@ -703,6 +785,35 @@ public class AnimeCharacterJuice : MonoBehaviour
         {
             if (slamming) slamDiveWindFX.Play();
             else slamDiveWindFX.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        }
+    }
+
+    public void SetVampireHover(bool hovering)
+    {
+        if (isHoveringVFX == hovering) return;
+        isHoveringVFX = hovering;
+        AnimeAudioManager.SetHoverLoop(hovering);
+
+        if (vampireHoverParticles != null)
+        {
+            if (hovering) vampireHoverParticles.Play();
+            else vampireHoverParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        }
+
+        if (hovering)
+        {
+            isFlipping = false;
+            AnimeAudioManager.PlayHoverEnter();
+            Vector3 footPos = transform.position + Vector3.up * 0.15f;
+            AnimeVFXLibrary.SpawnKineticRing(
+                footPos,
+                Quaternion.Euler(90f, 0f, 0f),
+                new Color(3.2f, 0.32f, 1.15f, 1f),
+                0.3f,
+                2.5f,
+                0.28f
+            );
+            AnimeVFXLibrary.SpawnFlashLight(footPos + Vector3.up * 0.7f, new Color(0.85f, 0.15f, 0.45f), 4.5f, 5.5f, 0.22f);
         }
     }
 
@@ -1182,7 +1293,8 @@ public class AnimeCharacterJuice : MonoBehaviour
             }
         }
 
-        float totalPitchX = currentPitchX + wallJumpKickPitchCurrent + skidTiltCurrent + flipAngleX;
+        float hoverArchPitch = -11f * hoverIKWeight;
+        float totalPitchX = currentPitchX + wallJumpKickPitchCurrent + skidTiltCurrent + flipAngleX + hoverArchPitch;
         Quaternion finalRot = Quaternion.Euler(0f, currentFacingY, 0f) * Quaternion.Euler(totalPitchX, 0f, 0f);
         transform.localRotation = finalRot;
 
@@ -1195,7 +1307,8 @@ public class AnimeCharacterJuice : MonoBehaviour
         }
         else
         {
-            transform.localPosition = Vector3.Lerp(transform.localPosition, baseLocalPos, 1f - Mathf.Exp(-28f * dt));
+            Vector3 hoverBob = Vector3.up * (Mathf.Sin(Time.time * 4.5f) * 0.08f * hoverIKWeight);
+            transform.localPosition = Vector3.Lerp(transform.localPosition, baseLocalPos + hoverBob, 1f - Mathf.Exp(-24f * dt));
         }
     }
 
@@ -1240,6 +1353,10 @@ public class AnimeCharacterJuice : MonoBehaviour
         {
             ApplyWallBraceHandIK();
         }
+        else if (hoverIKWeight > 0.02f)
+        {
+            ApplyVampireHoverHandIK();
+        }
         else
         {
             anim.SetIKPositionWeight(AvatarIKGoal.RightHand, 0f);
@@ -1247,6 +1364,30 @@ public class AnimeCharacterJuice : MonoBehaviour
             anim.SetIKPositionWeight(AvatarIKGoal.LeftHand, 0f);
             anim.SetIKHintPositionWeight(AvatarIKHint.LeftElbow, 0f);
         }
+    }
+
+    private void ApplyVampireHoverHandIK()
+    {
+        // Regal vampire levitation poise: hands gracefully spread slightly out & downward, elbows drawn subtly back
+        Vector3 rShoulder = GetRightShoulderPosition();
+        Vector3 lShoulder = GetLeftShoulderPosition();
+        float gentleFloat = Mathf.Sin(Time.time * 4.2f) * 0.05f;
+
+        Vector3 rHand = rShoulder + transform.right * (armLength * 0.62f) + transform.forward * 0.16f + Vector3.down * (0.28f - gentleFloat);
+        Vector3 lHand = lShoulder - transform.right * (armLength * 0.62f) + transform.forward * 0.16f + Vector3.down * (0.28f + gentleFloat);
+        Vector3 rElbow = rShoulder + transform.right * 0.34f - transform.forward * 0.22f + Vector3.down * 0.12f;
+        Vector3 lElbow = lShoulder - transform.right * 0.34f - transform.forward * 0.22f + Vector3.down * 0.12f;
+
+        float w = hoverIKWeight * 0.82f;
+        anim.SetIKPositionWeight(AvatarIKGoal.RightHand, w);
+        anim.SetIKPosition(AvatarIKGoal.RightHand, rHand);
+        anim.SetIKHintPositionWeight(AvatarIKHint.RightElbow, w * 0.7f);
+        anim.SetIKHintPosition(AvatarIKHint.RightElbow, rElbow);
+
+        anim.SetIKPositionWeight(AvatarIKGoal.LeftHand, w);
+        anim.SetIKPosition(AvatarIKGoal.LeftHand, lHand);
+        anim.SetIKHintPositionWeight(AvatarIKHint.LeftElbow, w * 0.7f);
+        anim.SetIKHintPosition(AvatarIKHint.LeftElbow, lElbow);
     }
 
     private void ApplyHeroLandingHandIK()

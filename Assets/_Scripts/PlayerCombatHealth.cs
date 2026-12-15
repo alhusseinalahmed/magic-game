@@ -386,6 +386,26 @@ public class PlayerCombatHealth : MonoBehaviour
                 GUI.Label(new Rect(bx - 40f, by - 24f, barW + 80f, 20f), lbl, subStyle);
                 subStyle.alignment = TextAnchor.MiddleLeft;
             }
+            else if (controller.IsHovering)
+            {
+                float barW = 190f;
+                float barH = 10f;
+                float bx = (Screen.width - barW) * 0.5f;
+                float by = Screen.height - 114f;
+                float e01 = controller.HoverEnergyNormalized;
+
+                GUI.color = new Color(0.08f, 0.03f, 0.11f, 0.74f);
+                GUI.DrawTexture(new Rect(bx - 3f, by - 3f, barW + 6f, barH + 6f), whiteTex);
+
+                GUI.color = Color.Lerp(new Color(0.55f, 0.12f, 0.78f, 1f), new Color(0.95f, 0.18f, 0.42f, 1f), e01);
+                GUI.DrawTexture(new Rect(bx, by, barW * e01, barH), whiteTex);
+                GUI.color = Color.white;
+
+                subStyle.alignment = TextAnchor.MiddleCenter;
+                subStyle.normal.textColor = new Color(0.98f, 0.55f, 0.76f, 0.95f);
+                GUI.Label(new Rect(bx - 30f, by - 22f, barW + 60f, 20f), "VAMPIRE HOVER", subStyle);
+                subStyle.alignment = TextAnchor.MiddleLeft;
+            }
             else if (controller.IsIdleSlowMoActive)
             {
                 float pillW = 148f;
@@ -405,7 +425,7 @@ public class PlayerCombatHealth : MonoBehaviour
         }
 
         // Subtle bottom-left combat controls reminder
-        string hint = "[1] Cleave   [2] Aard   [Hold S/C + Space] Super Jump   [S in Air] Slam   [G] Wave   [R] Respawn";
+        string hint = "[1] Cleave   [2] Aard   [Hold Space in Air] Vampire Hover   [Hold S/C + Space] Super Jump   [S in Air] Slam   [G] Wave";
         GUI.Label(new Rect(18f, Screen.height - 28f, Screen.width - 190f, 22f), hint, hintStyle);
     }
 

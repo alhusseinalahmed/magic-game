@@ -44,6 +44,13 @@ public class Karlson2DController : MonoBehaviour
     public float superJumpMaxForce = 31.5f;
     public float superJumpHorizontalAssist = 4.5f;
 
+    [Header("Vampire Hover (Hold Space in Air)")]
+    public float hoverMaxDuration = 3.2f;
+    public float hoverGlideFallSpeed = 1.35f;
+    public float hoverBobAmplitude = 0.45f;
+    public float hoverMaxHorizontalSpeed = 10.5f;
+    public float hoverAirControlMultiplier = 0.85f;
+
     [Header("Karlson 2D Idle Slow-Mo")]
     public bool enableIdleSlowMo = true;
     [Range(0.1f, 1f)] public float idleTimeScale = 0.5f;
@@ -63,6 +70,8 @@ public class Karlson2DController : MonoBehaviour
     public bool IsGroundSlamming => isGroundSlamming;
     public bool IsChargingSuperJump => isChargingSuperJump;
     public float SuperJumpCharge => superJumpCharge;
+    public bool IsHovering => isHovering;
+    public float HoverEnergyNormalized => hoverMaxDuration > 0.01f ? Mathf.Clamp01(hoverEnergyRemaining / hoverMaxDuration) : 0f;
     public bool IsIdleSlowMoActive => isIdleSlowMoActive;
     public int WallDirection => wallDirection;
     public Vector3 WallContactPoint => wallContactPoint;
@@ -91,6 +100,10 @@ public class Karlson2DController : MonoBehaviour
     private bool isChargingSuperJump;
     private float superJumpCharge;
     private bool isSuperJumping;
+    private bool jumpHeld;
+    private bool isHovering;
+    private float hoverEnergyRemaining;
+    private float hoverElapsed;
     private bool isIdleSlowMoActive;
     private float idleSlowMoSettleTimer;
     private PostFXJuiceController postFX;
@@ -157,6 +170,7 @@ public class Karlson2DController : MonoBehaviour
         effectiveStandableMask = effectiveGroundMask | sliceableBit;
 
         airJumpsRemaining = maxAirJumps;
+        hoverEnergyRemaining = hoverMaxDuration;
     }
 
     private void OnCollisionStay(Collision collision)
@@ -188,6 +202,7 @@ public class Karlson2DController : MonoBehaviour
 
         bool jumpPressed = kb.spaceKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame;
         bool jumpReleased = kb.spaceKey.wasReleasedThisFrame || kb.wKey.wasReleasedThisFrame || kb.upArrowKey.wasReleasedThisFrame;
+        jumpHeld = kb.spaceKey.isPressed || kb.wKey.isPressed || kb.upArrowKey.isPressed;
 
         if (jumpPressed)
             jumpBufferTimer = jumpBufferTime;
@@ -349,6 +364,8 @@ public class Karlson2DController : MonoBehaviour
         {
             coyoteTimer = coyoteTime;
             airJumpsRemaining = maxAirJumps;
+            hoverEnergyRemaining = hoverMaxDuration;
+            isHovering = false;
             wallCoyoteTimer = 0f;
             isWallSliding = false;
         }
@@ -405,9 +422,12 @@ public class Karlson2DController : MonoBehaviour
             return;
         }
 
-        float airMult = wallJumpLockTimer > 0f ? airControlMultiplier * 0.18f : airControlMultiplier;
+        float airMult = wallJumpLockTimer > 0f
+            ? airControlMultiplier * 0.18f
+            : (isHovering ? hoverAirControlMultiplier : airControlMultiplier);
         float accel = isGrounded ? moveAcceleration : moveAcceleration * airMult;
-        float targetMaxSpeed = isCrouching ? maxMoveSpeed * 0.45f : maxMoveSpeed;
+        float targetMaxSpeed = isCrouching ? maxMoveSpeed * 0.45f
+            : (isHovering ? hoverMaxHorizontalSpeed : maxMoveSpeed);
 
         if (Mathf.Abs(moveInput) > 0.01f)
         {
@@ -434,6 +454,7 @@ public class Karlson2DController : MonoBehaviour
     {
         if (isGroundSlamming)
         {
+            isHovering = false;
             slamCurrentSpeed = Mathf.Min(slamMaxSpeed, slamCurrentSpeed + slamAcceleration * Time.fixedDeltaTime);
             rb.linearVelocity = new Vector3(rb.linearVelocity.x * 0.90f, -slamCurrentSpeed, 0f);
             return;
@@ -441,10 +462,35 @@ public class Karlson2DController : MonoBehaviour
 
         if (isWallSliding)
         {
+            isHovering = false;
             if (rb.linearVelocity.y < -maxWallSlideSpeed)
                 rb.linearVelocity = new Vector3(rb.linearVelocity.x, -maxWallSlideSpeed, 0f);
             return;
         }
+
+        // Vampire Hover: hold Space while descending in mid-air to levitate & float gently downward!
+        bool canHover = !isGrounded && jumpHeld && !isCleaveTimeStopped
+            && hoverEnergyRemaining > 0f && rb.linearVelocity.y <= 0.85f;
+        if (canHover)
+        {
+            isHovering = true;
+            hoverElapsed += Time.fixedDeltaTime;
+            hoverEnergyRemaining = Mathf.Max(0f, hoverEnergyRemaining - Time.fixedDeltaTime);
+
+            // Cancel gravity and smoothly catch into a hypnotic slow vampire glide with subtle bob
+            float bobVel = Mathf.Sin(hoverElapsed * 4.5f) * hoverBobAmplitude;
+            float targetY = -hoverGlideFallSpeed + bobVel;
+            float smoothY = Mathf.Lerp(rb.linearVelocity.y, targetY, Time.fixedDeltaTime * 11f);
+            float dampX = Mathf.Abs(moveInput) < 0.05f ? rb.linearVelocity.x * (1f - Time.fixedDeltaTime * 3.5f) : rb.linearVelocity.x;
+
+            // Cancel Unity default gravity while hovering so descent stays velvety slow
+            rb.AddForce(-Physics.gravity, ForceMode.Acceleration);
+            rb.linearVelocity = new Vector3(dampX, smoothY, 0f);
+            return;
+        }
+
+        isHovering = false;
+        hoverElapsed = 0f;
 
         if (!isGrounded)
             rb.AddForce(Vector3.down * extraGravity, ForceMode.Acceleration);
@@ -473,6 +519,8 @@ public class Karlson2DController : MonoBehaviour
             wallJumpLockTimer = wallJumpControlLockTime;
             if (refreshAirJumpOnWallJump)
                 airJumpsRemaining = maxAirJumps;
+            hoverEnergyRemaining = hoverMaxDuration;
+            isHovering = false;
 
             vel.x = velocityImpulse.x;
             vel.y = velocityImpulse.y;
@@ -634,6 +682,7 @@ public class Karlson2DController : MonoBehaviour
             animeJuice.SetCrouching(isCrouching && !isSliding && isGrounded);
             animeJuice.SetWallSliding(isWallSliding, wallDirection, wallContactPoint);
             animeJuice.SetGroundSlamming(isGroundSlamming);
+            animeJuice.SetVampireHover(isHovering);
         }
         else if (visualRoot != null)
         {

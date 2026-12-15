@@ -71,6 +71,8 @@ public partial class AnimeAudioManager : MonoBehaviour
     private AudioClip clipSlowMoLoop;
     private AudioClip clipSuperJumpChargeLoop;
     private AudioClip clipSuperJumpLaunch;
+    private AudioClip clipHoverEnter;
+    private AudioClip clipHoverLoop;
 
     private AudioSource[] oneShotPool;
     private int poolCursor;
@@ -81,6 +83,7 @@ public partial class AnimeAudioManager : MonoBehaviour
     private AudioSource meadowBreezeSource;
     private AudioSource slowMoLoopSource;
     private AudioSource superJumpChargeSource;
+    private AudioSource hoverLoopSource;
 
     private float targetCleaveHumVol;
     private float targetSlideVol;
@@ -89,6 +92,7 @@ public partial class AnimeAudioManager : MonoBehaviour
     private float targetSlowMoVol;
     private float targetSuperChargeVol;
     private float targetSuperChargePitch = 1f;
+    private float targetHoverVol;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
@@ -142,6 +146,7 @@ public partial class AnimeAudioManager : MonoBehaviour
         meadowBreezeSource = CreateLoopSource();
         slowMoLoopSource = CreateLoopSource();
         superJumpChargeSource = CreateLoopSource();
+        hoverLoopSource = CreateLoopSource();
     }
 
     private AudioSource CreateLoopSource()
@@ -166,6 +171,7 @@ public partial class AnimeAudioManager : MonoBehaviour
         FadeLoop(superJumpChargeSource, clipSuperJumpChargeLoop, targetSuperChargeVol * masterVolume * movementVolume, dt * 16f);
         if (superJumpChargeSource != null)
             superJumpChargeSource.pitch = Mathf.Lerp(superJumpChargeSource.pitch, targetSuperChargePitch, dt * 14f);
+        FadeLoop(hoverLoopSource, clipHoverLoop, targetHoverVol * masterVolume * spellVolume, dt * 10f);
     }
 
     private void FadeLoop(AudioSource src, AudioClip clip, float targetVol, float step)
@@ -397,6 +403,18 @@ public partial class AnimeAudioManager : MonoBehaviour
         m.PlayOneShot(null, m.clipSuperJumpLaunch, vol, pitch - 0.02f, pitch + 0.02f);
     }
 
+    public static void PlayHoverEnter()
+    {
+        var m = EnsureInstance();
+        m.PlayOneShot(null, m.clipHoverEnter, 0.44f * m.spellVolume, 0.94f, 1.06f);
+    }
+
+    public static void SetHoverLoop(bool active)
+    {
+        if (instance == null && !active) return;
+        EnsureInstance().targetHoverVol = active ? 0.34f : 0f;
+    }
+
     // -------------------------------------------------------------------------
     // PROCEDURAL ANIME AUDIO SYNTHESIZER (44.1 kHz Filtered DSP)
     // -------------------------------------------------------------------------
@@ -435,6 +453,8 @@ public partial class AnimeAudioManager : MonoBehaviour
         clipSlowMoLoop = BuildSlowMoLoop();
         clipSuperJumpChargeLoop = BuildSuperJumpChargeLoop();
         clipSuperJumpLaunch = BuildSuperJumpLaunch();
+        clipHoverEnter = BuildHoverEnter();
+        clipHoverLoop = BuildHoverLoop();
     }
 
     // 1. Anime Time-Freeze Bass Drop + Glass Harmonic Chime
@@ -1235,6 +1255,51 @@ public partial class AnimeAudioManager : MonoBehaviour
             data[i] = SoftClip((boom + rush + chime) * 1.25f);
         }
         return CreateClip("SFX_SuperJumpLaunch", data);
+    }
+
+    // 32. Vampire Hover Enter (Velvety cloak whoosh + eerie crimson-arcane fifth shimmer)
+    private AudioClip BuildHoverEnter()
+    {
+        float dur = 0.34f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        var rng = new System.Random(415);
+        float lp = 0f, p1 = 0f, p2 = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float u = i / (float)n;
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += CutoffAlpha(Mathf.Lerp(340f, 1250f, Mathf.Sin(u * Mathf.PI))) * (white - lp);
+            float f1 = Mathf.Lerp(146.8f, 220f, u); // D3 -> A3 eerie minor lift
+            float f2 = f1 * 1.498f;
+            p1 += (2f * Mathf.PI * f1) / SampleRate;
+            p2 += (2f * Mathf.PI * f2) / SampleRate;
+            float env = Mathf.Sin(u * Mathf.PI) * Mathf.Exp(-u * 1.5f);
+            data[i] = SoftClip((lp * 0.65f + (Mathf.Sin(p1) * 0.35f + Mathf.Sin(p2) * 0.22f)) * env * 1.1f);
+        }
+        return CreateClip("SFX_HoverEnter", data);
+    }
+
+    // 33. Vampire Hover Levitation Hum Loop (Haunting velvet wind + dark harmonic pulse)
+    private AudioClip BuildHoverLoop()
+    {
+        float dur = 1.8f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        var rng = new System.Random(419);
+        float lp = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)SampleRate;
+            float swell = 0.72f + 0.28f * Mathf.Sin(2f * Mathf.PI * (t / dur) * 2f);
+            float chord = Mathf.Sin(2f * Mathf.PI * 110f * t) * 0.38f
+                        + Mathf.Sin(2f * Mathf.PI * 164.8f * t) * 0.24f
+                        + Mathf.Sin(2f * Mathf.PI * 261.6f * t) * 0.12f;
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += CutoffAlpha(420f) * (white - lp);
+            data[i] = SoftClip((chord + lp * 0.42f) * swell);
+        }
+        return CreateClip("SFX_HoverLoop", data);
     }
 
     private static float CutoffAlpha(float hz)

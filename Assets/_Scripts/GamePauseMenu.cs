@@ -106,6 +106,7 @@ public partial class GamePauseMenu : MonoBehaviour
 
             AnimeAudioManager.SetIdleSlowMoLoop(false);
             AnimeAudioManager.SetSuperJumpCharge(false, 0f);
+            AnimeAudioManager.SetHoverLoop(false);
             AnimeAudioManager.SetSlideLoop(false);
             AnimeAudioManager.SetWallSlideLoop(false);
             if (postFX != null) postFX.SetIdleSlowMo(false);
@@ -287,11 +288,11 @@ public partial class GamePauseMenu : MonoBehaviour
         // Left Column: Movement & Acrobatics
         GUI.Label(new Rect(leftX, colTopY, colW, 24f), "MOVEMENT & ACROBATICS", sectionStyle);
         DrawControlRow(leftX, colTopY + 30f, colW, "A / D", "Sprint & Air Control");
-        DrawControlRow(leftX, colTopY + 60f, colW, "Space / W", "Jump, Double Jump (360° Flip), Wall-Jump");
-        DrawControlRow(leftX, colTopY + 90f, colW, "Hold S/C + Space", "Super Charge Jump (Rocket Skyward!)");
-        DrawControlRow(leftX, colTopY + 120f, colW, "C / Ctrl / S", "Crouch & High-Speed Slide");
-        DrawControlRow(leftX, colTopY + 150f, colW, "S / Down (Air)", "Rocket Ground-Slam (Breaks Shields!)");
-        DrawControlRow(leftX, colTopY + 180f, colW, "Stand Still", "Karlson Idle Slow-Mo (Time Dilation)");
+        DrawControlRow(leftX, colTopY + 58f, colW, "Space / W", "Jump, Double Jump (360° Flip), Wall-Jump");
+        DrawControlRow(leftX, colTopY + 86f, colW, "Hold Space (Air)", "Vampire Hover (Dark Arcane Levitation)");
+        DrawControlRow(leftX, colTopY + 114f, colW, "Hold S/C + Space", "Super Charge Jump (Rocket Skyward!)");
+        DrawControlRow(leftX, colTopY + 142f, colW, "S / Down (Air)", "Rocket Ground-Slam (Breaks Shields!)");
+        DrawControlRow(leftX, colTopY + 170f, colW, "C / Ctrl / Stand", "Crouch, High-Speed Slide & Idle Slow-Mo");
 
         // Right Column: Spells & Combat
         GUI.Label(new Rect(rightX, colTopY, colW, 24f), "SPELLS & COMBAT", sectionStyle);
