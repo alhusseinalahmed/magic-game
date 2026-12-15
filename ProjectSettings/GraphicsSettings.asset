@@ -34,9 +34,33 @@ GraphicsSettings:
   - {fileID: 10753, guid: 0000000000000000f000000000000000, type: 0}
   - {fileID: 10770, guid: 0000000000000000f000000000000000, type: 0}
   - {fileID: 10783, guid: 0000000000000000f000000000000000, type: 0}
+  - {fileID: 4800000, guid: 49c3a29db06590240aa5a7291a5ab77d, type: 3}
+  - {fileID: 4800000, guid: 0246c7cf427edb04c9e42e24ed57fea5, type: 3}
+  - {fileID: 4800000, guid: 1bfa7cf6db29c854b85a686603ef0243, type: 3}
+  - {fileID: 4800000, guid: bbde96c666399514dbce241c09de8f12, type: 3}
+  - {fileID: 4800000, guid: 42ea076bfc9921d4ca9b01cbf1f07680, type: 3}
+  - {fileID: 4800000, guid: 1cafa810feea90b48861c7e42962bd36, type: 3}
+  - {fileID: 4800000, guid: e618c33c6be3b5f4f8e5a2d29899e68f, type: 3}
+  - {fileID: 4800000, guid: c71bace82942b3a4f84073af9cc83407, type: 3}
+  - {fileID: 4800000, guid: 70dadadf986bcdf40bfd9f666b7dae88, type: 3}
+  - {fileID: 4800000, guid: f3ce09ae69f9e2d4d9b7788aa29368fd, type: 3}
+  - {fileID: 4800000, guid: 889d2528ea69f294ea79d32d6962c6f9, type: 3}
+  - {fileID: 4800000, guid: 650dd9526735d5b46b79224bc6e94025, type: 3}
+  - {fileID: 4800000, guid: 0406db5a14f94604a8c57ccfbc9f3b46, type: 3}
   m_PreloadedShaders: []
   m_PreloadShadersBatchTimeLimit: -1
+  m_GraphicsStateCollection: {fileID: 0}
+  m_CollectionStartupAction: 0
+  m_TraceSavePath: TracedCollection
+  m_TraceSendToEditor: 1
+  m_AdditionalWarmupCollections: []
+  m_WarmupAsync: 1
+  m_EnableCacheMissTracing: 0
+  m_WarmupProgressivelyLimit: -1
+  m_CacheMissCollectionPath: CacheMissCollection
   m_SpritesDefaultMaterial: {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_SkinningComputeShader: {fileID: 300, guid: 0000000000000000f000000000000000, type: 0}
+  m_BlendShapeComputeShader: {fileID: 301, guid: 0000000000000000f000000000000000, type: 0}
   m_CustomRenderPipeline: {fileID: 0}
   m_TransparencySortMode: 0
   m_TransparencySortAxis: {x: 0, y: 0, z: 1}
@@ -47,6 +71,7 @@ GraphicsSettings:
   m_FogStripping: 0
   m_InstancingStripping: 0
   m_BrgStripping: 0
+  m_DefaultLightBaker: 0
   m_LightmapKeepPlain: 1
   m_LightmapKeepDirCombined: 1
   m_LightmapKeepDynamicPlain: 1
@@ -59,9 +84,16 @@ GraphicsSettings:
   m_AlbedoSwatchInfos: []
   m_RenderPipelineGlobalSettingsMap:
     UnityEngine.Rendering.Universal.UniversalRenderPipeline: {fileID: 11400000, guid: 18dc0cd2c080841dea60987a38ce93fa, type: 2}
+  m_ShaderBuildSettings:
+    keywordDeclarationOverrides: []
+    numInternalDefines: 0
+    defines: []
+    compilerSettings: []
+    fastBuildMode: 0
   m_LightsUseLinearIntensity: 1
   m_LightsUseColorTemperature: 1
   m_LogWhenShaderIsCompiled: 0
   m_LightProbeOutsideHullStrategy: 0
   m_CameraRelativeLightCulling: 0
   m_CameraRelativeShadowCulling: 0
+  m_DefaultMeshBufferTarget: 0

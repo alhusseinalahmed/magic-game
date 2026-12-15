@@ -1,5 +1,7 @@
 # Magic Game — 2.5D Anime Spell-Slicer
 
+> **Playable WebGL Demo:** Built into [`docs/`](./docs/) and ready for GitHub Pages at **`https://alhusseinalahmed.github.io/magic-game/`**!
+
 A fast-paced **2.5D anime action-platformer and spell-slicer** built in **Unity 6 (URP)**. All characters, ruins, and landscapes are rendered in 3D while gameplay physics and combat stay locked to the **2D XY plane (`Z = 0`)**.
 
 Inspired by *Karlson 2D* (high-momentum movement & slow-mo), *Small Magic* on Patch.gg (360° time-stop Cleave slicing & sunny storybook meadow aesthetic), *The Witcher 3* (telekinetic Aard blast), *Black Clover* (Spade Kingdom & Clover wizard architecture), and *Elden Ring* (open-sky ruined church colonnades).
@@ -38,11 +40,14 @@ Inspired by *Karlson 2D* (high-momentum movement & slow-mo), *Small Magic* on Pa
 |---|---|
 | Move Left / Right | `A` / `D` or `Left` / `Right` |
 | Jump / Double Jump / Wall-Jump | `Space`, `W`, or `Up` |
+| Super Charge Jump (grounded) | Hold `S` / `C` / `Ctrl` + `Space` |
 | Crouch / Momentum Slide (grounded) | `Left Ctrl`, `C`, `S`, or `Down` |
 | Rocket Ground-Slam (airborne) | `S` or `Down` |
 | Equip Spell Slot | `1`–`9` (`1` = Cleave, `2` = Aard) |
 | Aim & Cast Active Spell | Hold & Release **Right-Click** |
-| Cancel Aiming Spell | `Esc` |
+| Summon Next Wave | `G` (or `F` at Ruined Church Altar) |
+| Instant Respawn & Reset | `R` |
+| Pause Menu & Controls | `Esc` or `P` |
 
 ---
 
