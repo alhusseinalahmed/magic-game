@@ -341,9 +341,18 @@ public class CleaveSpell : SpellBase
 
         Vector3 visStart = ProjectToVisualPlane(startWorldPos);
         Vector3 visEnd = ProjectToVisualPlane(endWorldPos);
-        StartCoroutine(SpawnPersistentSlashStreak(visStart, visEnd));
-        AnimeVFXLibrary.SpawnFlashLight(midPoint + Vector3.back * 1.2f, new Color(1f, 0.55f, 0.15f), 8.5f, 10f, 0.22f);
-        AnimeVFXLibrary.TriggerGrassWave(midPoint, 0.4f, Mathf.Clamp(length * 0.85f, 3.5f, 8.5f), 0.35f, 0.85f, 2.4f, 0f);
+        float styleBoost = CombatArenaManager.Instance != null ? CombatArenaManager.Instance.StyleVfxMultiplier : 1f;
+
+        StartCoroutine(SpawnPersistentSlashStreak(visStart, visEnd, styleBoost));
+        StartCoroutine(SpawnAirRendDistortionRibbon(visStart, visEnd, styleBoost));
+        AnimeVFXLibrary.SpawnFlashLight(midPoint + Vector3.back * 1.2f, new Color(1f, 0.55f, 0.15f), 11.5f * styleBoost, 14f, 0.26f);
+
+        // Massive environmental anime shockwave — whips grass flat AND shakes nearby tree canopies violently!
+        float waveReach = Mathf.Clamp(length * 1.55f + 8f, 14f, 26f);
+        float dirBias = Mathf.Abs(slashDir.x) > 0.2f ? Mathf.Sign(slashDir.x) : 0f;
+        AnimeVFXLibrary.TriggerGrassWave(midPoint, 0.5f, waveReach, 0.52f, 2.05f * styleBoost, 4.8f, dirBias);
+        AnimeVFXLibrary.TriggerGrassWave(midPoint, 0.2f, Mathf.Clamp(length * 0.9f, 5f, 11f), 0.34f, 1.55f, 2.6f, -dirBias * 0.5f);
+        AnimeBloodFX.SpawnTreeLeafBurst(midPoint, slashDir, length, 1.05f * styleBoost);
 
         Quaternion boxOrientation = Quaternion.LookRotation(Vector3.forward, planeNormal);
         Vector3 halfExtents = new Vector3(length * 0.5f, slashThickness * 0.5f, 5f);
@@ -389,6 +398,9 @@ public class CleaveSpell : SpellBase
         }
 
         int slicedCount = 0;
+        int enemiesSliced = 0;
+        bool hadExecution = false;
+
         foreach (ArcaneProjectile proj in projectilesToSlice)
         {
             if (proj != null && proj.SliceProjectile(slashDir))
@@ -404,25 +416,67 @@ public class CleaveSpell : SpellBase
         foreach (GameObject target in targetsToSlice)
         {
             Vector3 targetCenter = target.TryGetComponent<Collider>(out var c) ? c.bounds.center : target.transform.position;
+            EnemyBaseAI enemyAI = target.GetComponent<EnemyBaseAI>();
+            bool isEnemyTarget = enemyAI != null;
+            bool wasStaggeredExecution = isEnemyTarget && enemyAI.IsStunned;
+
             if (MeshSlicer.Slice(target, midPoint, planeNormal))
             {
                 slicedCount++;
-                SpawnCutSparks(targetCenter, slashDir, planeNormal, Mathf.Min(length, 4f));
+                if (isEnemyTarget)
+                {
+                    enemiesSliced++;
+                    if (wasStaggeredExecution) hadExecution = true;
+                }
+
+                SpawnCutSparks(targetCenter, slashDir, planeNormal, Mathf.Min(length, 4.5f));
                 AnimeVFXLibrary.SpawnImpactFlare(
                     ProjectToVisualPlane(targetCenter) + Vector3.back * 0.08f,
                     new Color(6f, 5.5f, 4.5f, 1f),
-                    new Color(6f, 1.8f, 0.15f, 1f),
-                    2.6f,
-                    0.26f,
+                    isEnemyTarget ? new Color(6.5f, 1.1f, 0.25f, 1f) : new Color(6f, 1.8f, 0.15f, 1f),
+                    isEnemyTarget ? 3.5f * styleBoost : 2.6f,
+                    isEnemyTarget ? 0.32f : 0.26f,
                     withDistortionRing: true
                 );
-                AnimeVFXLibrary.SpawnFlashLight(targetCenter + Vector3.back * 0.8f, new Color(1f, 0.65f, 0.2f), 11f, 8.5f, 0.2f);
+                AnimeVFXLibrary.SpawnFlashLight(targetCenter + Vector3.back * 0.8f, new Color(1f, 0.65f, 0.2f), 13f, 10f, 0.22f);
+
+                if (isEnemyTarget)
+                {
+                    // Explosive anime blood spray + wall/ground splatters!
+                    AnimeBloodFX.SpawnBloodBurst(targetCenter, slashDir, (wasStaggeredExecution ? 1.45f : 1.15f) * styleBoost, castDecals: true);
+                    StartCoroutine(DelayedSeverCrossFlare(targetCenter, slashDir));
+                }
             }
         }
 
         AnimeAudioManager.PlayCleaveSlash(slicedCount > 0);
 
-        if (slicedCount > 0)
+        if (enemiesSliced > 0)
+        {
+            // Extra-violent meadow & tree tremor on an actual kill!
+            AnimeVFXLibrary.TriggerGrassWave(midPoint, 0.4f, 28f, 0.68f, 2.45f * styleBoost, 6.0f, 0f);
+            AnimeBloodFX.SpawnTreeLeafBurst(midPoint, slashDir, length + 5f, 1.45f * styleBoost);
+
+            if (enemiesSliced >= 2 && CombatArenaManager.Instance != null)
+                CombatArenaManager.Instance.NotifyMultiKill(enemiesSliced);
+            else if (hadExecution && CombatArenaManager.Instance != null)
+                CombatArenaManager.Instance.ShowBanner("EXECUTION SEVER!  [REFRESH]", new Color(1f, 0.28f, 0.22f), 1.35f);
+
+            float killIntensity = Mathf.Clamp(1.0f + (enemiesSliced - 1) * 0.35f + (hadExecution ? 0.25f : 0f), 1f, 1.85f);
+
+            if (smoothCam != null)
+                smoothCam.TriggerKillZoomPunch(slashDir, killIntensity);
+
+            if (postFX != null)
+                postFX.TriggerKillImpactFrame(killIntensity);
+
+            StartCoroutine(KillSlowMoRoutine(
+                hitStop: hitStopDuration * (enemiesSliced >= 2 ? 1.85f : 1.35f),
+                slowMoDuration: enemiesSliced >= 2 ? 0.26f : 0.16f,
+                slowMoScale: enemiesSliced >= 2 ? 0.18f : 0.26f
+            ));
+        }
+        else if (slicedCount > 0)
         {
             if (smoothCam != null)
                 smoothCam.TriggerSlashImpact(slashDir, sliceCameraShake);
@@ -432,6 +486,12 @@ public class CleaveSpell : SpellBase
 
             if (hitStopDuration > 0f)
                 StartCoroutine(HitStopRoutine(hitStopDuration));
+        }
+        else
+        {
+            // Even an empty air-rending Cleave gives a crisp mini camera kick!
+            if (smoothCam != null)
+                smoothCam.TriggerSlashImpact(slashDir, sliceCameraShake * 0.38f);
         }
     }
 
@@ -505,7 +565,7 @@ public class CleaveSpell : SpellBase
         return camPos + dir * t;
     }
 
-    private IEnumerator SpawnPersistentSlashStreak(Vector3 startPos, Vector3 endPos)
+    private IEnumerator SpawnPersistentSlashStreak(Vector3 startPos, Vector3 endPos, float styleBoost = 1f)
     {
         GameObject streakRoot = new GameObject("CleaveSlashStreak");
 
@@ -522,37 +582,44 @@ public class CleaveSpell : SpellBase
         Vector3 dir = (endPos - startPos).normalized;
         Vector3 perp = Vector3.Cross(dir, Vector3.forward).normalized;
 
-        // Primary crackling plasma slash
-        LineRenderer glow = CreateBladeLine("StreakGlow", executeGlowWidth * 1.45f, Color.white, 24, slashShaderMat);
+        // Primary crackling plasma slash (scales dynamically with Style Rank!)
+        LineRenderer glow = CreateBladeLine("StreakGlow", executeGlowWidth * 1.75f * styleBoost, Color.white, 24, slashShaderMat);
         glow.transform.SetParent(streakRoot.transform);
         glow.SetPosition(0, startPos);
         glow.SetPosition(1, endPos);
 
         // Razor white-hot inner katana core
-        LineRenderer core = CreateBladeLine("StreakCore", executeCoreWidth * 1.15f, executeCoreHDRColor, 25, runtimeLineMat);
+        LineRenderer core = CreateBladeLine("StreakCore", executeCoreWidth * 1.35f * styleBoost, executeCoreHDRColor, 25, runtimeLineMat);
         core.transform.SetParent(streakRoot.transform);
         core.SetPosition(0, startPos + Vector3.back * 0.02f);
         core.SetPosition(1, endPos + Vector3.back * 0.02f);
 
-        // Secondary offset anime speed-accent arc
-        LineRenderer accent = CreateBladeLine("StreakAccent", executeCoreWidth * 0.55f, executeGlowHDRColor, 23, slashShaderMat);
+        // Dual offset anime speed-accent arcs framing the cleave tear
+        LineRenderer accent = CreateBladeLine("StreakAccentA", executeCoreWidth * 0.7f * styleBoost, executeGlowHDRColor, 23, slashShaderMat);
         accent.transform.SetParent(streakRoot.transform);
-        accent.SetPosition(0, startPos + perp * 0.22f);
-        accent.SetPosition(1, endPos - perp * 0.16f);
+        accent.SetPosition(0, startPos + perp * 0.34f);
+        accent.SetPosition(1, endPos - perp * 0.24f);
+
+        LineRenderer accentB = CreateBladeLine("StreakAccentB", executeCoreWidth * 0.52f * styleBoost, new Color(7f, 1.2f, 0.3f, 1f), 23, slashShaderMat);
+        accentB.transform.SetParent(streakRoot.transform);
+        accentB.SetPosition(0, startPos - perp * 0.30f);
+        accentB.SetPosition(1, endPos + perp * 0.28f);
 
         float elapsed = 0f;
-        while (elapsed < slashFadeDuration)
+        float totalDur = slashFadeDuration * 1.18f;
+        while (elapsed < totalDur)
         {
-            float t = elapsed / Mathf.Max(0.01f, slashFadeDuration);
+            float t = elapsed / Mathf.Max(0.01f, totalDur);
             float fade = 1f - (t * t);
 
             // Jagged anime flame erosion as the slash burns away
             if (slashShaderMat.HasProperty(DissolvePropId))
                 slashShaderMat.SetFloat(DissolvePropId, Mathf.Pow(t, 1.35f));
 
-            core.widthMultiplier = Mathf.Lerp(executeCoreWidth * 1.25f, 0f, Mathf.Pow(t, 0.7f));
-            glow.widthMultiplier = Mathf.Lerp(executeGlowWidth * 1.35f, executeGlowWidth * 2.1f, t);
-            accent.widthMultiplier = Mathf.Lerp(executeCoreWidth * 0.6f, 0f, t);
+            core.widthMultiplier = Mathf.Lerp(executeCoreWidth * 1.45f * styleBoost, 0f, Mathf.Pow(t, 0.7f));
+            glow.widthMultiplier = Mathf.Lerp(executeGlowWidth * 1.65f * styleBoost, executeGlowWidth * 2.55f * styleBoost, t);
+            accent.widthMultiplier = Mathf.Lerp(executeCoreWidth * 0.72f * styleBoost, 0f, t);
+            accentB.widthMultiplier = Mathf.Lerp(executeCoreWidth * 0.56f * styleBoost, 0f, t);
 
             Color cGlow = new Color(1f, 1f, 1f, fade);
             Color cCore = executeCoreHDRColor * fade;
@@ -560,8 +627,10 @@ public class CleaveSpell : SpellBase
 
             glow.startColor = cGlow;
             glow.endColor = cGlow;
-            accent.startColor = cGlow * 0.8f;
-            accent.endColor = cGlow * 0.8f;
+            accent.startColor = cGlow * 0.85f;
+            accent.endColor = cGlow * 0.85f;
+            accentB.startColor = cGlow * 0.7f;
+            accentB.endColor = cGlow * 0.7f;
             core.startColor = cCore;
             core.endColor = cCore;
 
@@ -571,6 +640,110 @@ public class CleaveSpell : SpellBase
 
         Destroy(slashShaderMat);
         Destroy(streakRoot);
+    }
+
+    /// <summary>
+    /// Spawns a screen-space air-distortion tear along the entire Cleave line so sky, trees, and ruins warp around the blade!
+    /// </summary>
+    private IEnumerator SpawnAirRendDistortionRibbon(Vector3 visStart, Vector3 visEnd, float styleBoost)
+    {
+        Vector3 delta = visEnd - visStart;
+        float len = delta.magnitude;
+        if (len < 0.3f) yield break;
+
+        Vector3 dir = delta / len;
+        Vector3 perp = Vector3.Cross(dir, Vector3.forward).normalized;
+
+        GameObject obj = new GameObject("CleaveAirRendDistort");
+        Mesh mesh = new Mesh { name = "CleaveAirRendMesh" };
+        MeshFilter mf = obj.AddComponent<MeshFilter>();
+        mf.sharedMesh = mesh;
+
+        MeshRenderer mr = obj.AddComponent<MeshRenderer>();
+        Material mat = AnimeVFXLibrary.CreateShockwaveMaterial(
+            new Color(5.5f, 3.8f, 1.8f, 1f),
+            new Color(5.5f, 1.2f, 0.15f, 1f),
+            isRingMode: false,
+            distortionStrength: 0.068f * styleBoost
+        );
+        mr.sharedMaterial = mat;
+        mr.shadowCastingMode = ShadowCastingMode.Off;
+        mr.receiveShadows = false;
+        mr.sortingOrder = 22;
+
+        int distortId = Shader.PropertyToID("_DistortionStrength");
+        float dur = 0.28f;
+        float elapsed = 0f;
+
+        while (elapsed < dur)
+        {
+            float t = elapsed / dur;
+            float eased = 1f - Mathf.Pow(1f - t, 3f);
+            float fade = 1f - (t * t);
+            float halfW = Mathf.Lerp(0.35f, 2.25f * styleBoost, eased);
+
+            if (mat.HasProperty(distortId))
+                mat.SetFloat(distortId, 0.068f * styleBoost * fade);
+
+            Vector3 p0 = visStart - perp * halfW + Vector3.back * 0.01f;
+            Vector3 p1 = visStart + perp * halfW + Vector3.back * 0.01f;
+            Vector3 p2 = visEnd + perp * halfW + Vector3.back * 0.01f;
+            Vector3 p3 = visEnd - perp * halfW + Vector3.back * 0.01f;
+
+            mesh.vertices = new[] { p0, p1, p2, p3 };
+            mesh.uv = new[] { new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f) };
+            mesh.colors = new[] { new Color(1f, 1f, 1f, fade), new Color(1f, 1f, 1f, fade), new Color(1f, 1f, 1f, fade), new Color(1f, 1f, 1f, fade) };
+            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            mesh.RecalculateBounds();
+
+            elapsed += Time.unscaledDeltaTime;
+            yield return null;
+        }
+
+        Destroy(mat);
+        Destroy(mesh);
+        Destroy(obj);
+    }
+
+    private IEnumerator DelayedSeverCrossFlare(Vector3 targetCenter, Vector3 slashDir)
+    {
+        yield return new WaitForSecondsRealtime(0.085f);
+        AnimeVFXLibrary.SpawnImpactFlare(
+            ProjectToVisualPlane(targetCenter) + Vector3.back * 0.12f,
+            new Color(7f, 6.2f, 5f, 1f),
+            new Color(6.5f, 0.8f, 0.2f, 1f),
+            4.2f,
+            0.22f,
+            withDistortionRing: true
+        );
+    }
+
+    private IEnumerator KillSlowMoRoutine(float hitStop, float slowMoDuration, float slowMoScale)
+    {
+        Time.timeScale = 0.015f;
+        Time.fixedDeltaTime = savedFixedDelta * Time.timeScale;
+        yield return new WaitForSecondsRealtime(hitStop);
+
+        if (isAimingCleave) yield break;
+
+        Time.timeScale = slowMoScale;
+        Time.fixedDeltaTime = savedFixedDelta * Time.timeScale;
+        float elapsed = 0f;
+        while (elapsed < slowMoDuration)
+        {
+            if (isAimingCleave) yield break;
+            float t = elapsed / Mathf.Max(0.01f, slowMoDuration);
+            Time.timeScale = Mathf.Lerp(slowMoScale, 1f, t * t);
+            Time.fixedDeltaTime = savedFixedDelta * Time.timeScale;
+            elapsed += Time.unscaledDeltaTime;
+            yield return null;
+        }
+
+        if (!isAimingCleave)
+        {
+            Time.timeScale = 1f;
+            Time.fixedDeltaTime = savedFixedDelta;
+        }
     }
 
     private void SpawnCutSparks(Vector3 origin, Vector3 slashDir, Vector3 cutNormal, float span)

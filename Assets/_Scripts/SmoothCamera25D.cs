@@ -48,6 +48,8 @@ public class SmoothCamera25D : MonoBehaviour
     private Vector3 currentKickOffset;
     private float shakeTrauma;
     private bool isCleaveAiming;
+    private float killZoomPunchZ;
+    private float killZoomPunchFOV;
 
     private void Awake()
     {
@@ -87,12 +89,14 @@ public class SmoothCamera25D : MonoBehaviour
 
         float desiredCleaveZoom = isCleaveAiming ? cleaveAimZPush : 0f;
         currentCleaveZoomZ = Mathf.Lerp(currentCleaveZoomZ, desiredCleaveZoom, dt * cleaveZoomSpeed);
+        killZoomPunchZ = Mathf.Lerp(killZoomPunchZ, 0f, dt * 7.5f);
+        killZoomPunchFOV = Mathf.Lerp(killZoomPunchFOV, 0f, dt * 7.5f);
 
         // 3. Dynamic Field of View
         if (cam != null)
         {
-            float targetFOV = baseFOV + (sprintFOVBoost * speedRatio) + (isCleaveAiming ? cleaveAimFOVDelta : 0f);
-            cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFOV, dt * 8f);
+            float targetFOV = baseFOV + (sprintFOVBoost * speedRatio) + (isCleaveAiming ? cleaveAimFOVDelta : 0f) + killZoomPunchFOV;
+            cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFOV, dt * 10f);
         }
 
         // 4. Subtle Dutch tilt into movement direction
@@ -105,7 +109,7 @@ public class SmoothCamera25D : MonoBehaviour
         Vector3 desiredPos = new Vector3(
             target.position.x + baseOffset.x + currentLookAheadX,
             target.position.y + baseOffset.y,
-            baseOffset.z + currentSpeedZoomZ + currentCleaveZoomZ
+            baseOffset.z + currentSpeedZoomZ + currentCleaveZoomZ + killZoomPunchZ
         );
 
         if (clampToBounds)
@@ -156,5 +160,13 @@ public class SmoothCamera25D : MonoBehaviour
         TriggerShake(shakeIntensity);
         Vector2 dir2D = new Vector2(slashDirection.x, slashDirection.y).normalized;
         currentKickOffset += new Vector3(dir2D.x, dir2D.y, 0f) * directionalKickStrength;
+    }
+
+    public void TriggerKillZoomPunch(Vector3 slashDirection, float intensity = 1f)
+    {
+        float clamped = Mathf.Clamp(intensity, 0.7f, 1.8f);
+        TriggerSlashImpact(slashDirection, Mathf.Clamp01(0.55f * clamped));
+        killZoomPunchZ = Mathf.Min(2.4f, killZoomPunchZ + 1.45f * clamped);
+        killZoomPunchFOV = Mathf.Max(-8.5f, killZoomPunchFOV - 4.8f * clamped);
     }
 }

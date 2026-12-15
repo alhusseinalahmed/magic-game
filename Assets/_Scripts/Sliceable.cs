@@ -28,8 +28,9 @@ public class Sliceable : MonoBehaviour
         if (upperHalf != null)
         {
             var hang = upperHalf.AddComponent<CleaveHangEffect>();
-            hang.Initialize(topHalfLiftSpeed, hangDuration, cutNormal * separationImpulse);
+            hang.Initialize(topHalfLiftSpeed, hangDuration, cutNormal * separationImpulse, isEnemy);
             ApplyCoolingSeam(upperHalf);
+            if (isEnemy) upperHalf.AddComponent<SlicedBloodyDebris>();
         }
 
         if (lowerHalf != null)
@@ -38,6 +39,7 @@ public class Sliceable : MonoBehaviour
                 lowerRb.AddForce(-cutNormal * (separationImpulse * 0.4f), ForceMode.Impulse);
 
             ApplyCoolingSeam(lowerHalf);
+            if (isEnemy) lowerHalf.AddComponent<SlicedBloodyDebris>();
         }
     }
 
@@ -119,12 +121,12 @@ public class SeamEmberCooler : MonoBehaviour
 
 public class CleaveHangEffect : MonoBehaviour
 {
-    public void Initialize(float liftSpeed, float hangTime, Vector3 postHangImpulse)
+    public void Initialize(float liftSpeed, float hangTime, Vector3 postHangImpulse, bool isEnemyBlood = false)
     {
-        StartCoroutine(HangRoutine(liftSpeed, hangTime, postHangImpulse));
+        StartCoroutine(HangRoutine(liftSpeed, hangTime, postHangImpulse, isEnemyBlood));
     }
 
-    private IEnumerator HangRoutine(float liftSpeed, float hangTime, Vector3 postHangImpulse)
+    private IEnumerator HangRoutine(float liftSpeed, float hangTime, Vector3 postHangImpulse, bool isEnemyBlood)
     {
         Rigidbody rb = GetComponent<Rigidbody>();
         if (rb == null) yield break;
@@ -140,13 +142,15 @@ public class CleaveHangEffect : MonoBehaviour
             yield return null;
         }
 
-        // Secondary "sever snap" spark burst & chime right as the hung half breaks away
+        // Secondary "sever snap" spark burst, crimson mist pop & chime right as the hung half breaks away
         SpawnSeverSnapSparks(transform.position);
+        if (isEnemyBlood)
+            AnimeBloodFX.SpawnBloodBurst(transform.position, postHangImpulse.normalized, 0.72f, castDecals: true);
         AnimeAudioManager.PlaySeverSnap();
 
         rb.useGravity = true;
         rb.AddForce(postHangImpulse, ForceMode.Impulse);
-        rb.AddTorque(new Vector3(0f, 0f, Random.Range(-3f, 3f)), ForceMode.Impulse);
+        rb.AddTorque(new Vector3(0f, 0f, Random.Range(-5.5f, 5.5f)), ForceMode.Impulse);
     }
 
     private void SpawnSeverSnapSparks(Vector3 pos)

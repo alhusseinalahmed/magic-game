@@ -43,6 +43,36 @@ public partial class CombatArenaManager : MonoBehaviour
     public int TotalKills { get; private set; }
     public int ComboCount { get; private set; }
     public int AliveEnemyCount => activeEnemies.Count;
+    public float ComboNormalized => comboTimer > 0f ? Mathf.Clamp01(comboTimer / 4.5f) : 0f;
+
+    public string StyleRankLabel
+    {
+        get
+        {
+            if (ComboCount >= 10) return "SSS";
+            if (ComboCount >= 7) return "SS";
+            if (ComboCount >= 5) return "S";
+            if (ComboCount >= 3) return "A";
+            if (ComboCount >= 2) return "B";
+            if (ComboCount >= 1) return "C";
+            return "";
+        }
+    }
+
+    public Color StyleRankColor
+    {
+        get
+        {
+            if (ComboCount >= 10) return new Color(1f, 0.22f, 0.28f);
+            if (ComboCount >= 7) return new Color(1f, 0.45f, 0.12f);
+            if (ComboCount >= 5) return new Color(1f, 0.84f, 0.22f);
+            if (ComboCount >= 3) return new Color(0.95f, 0.42f, 1f);
+            if (ComboCount >= 2) return new Color(0.32f, 0.92f, 1f);
+            return new Color(0.88f, 0.94f, 1f);
+        }
+    }
+
+    public float StyleVfxMultiplier => Mathf.Clamp(1.0f + ComboCount * 0.045f, 1.0f, 1.45f);
 
     public bool HasActiveBanner => bannerTimer > 0f;
     public string BannerText { get; private set; }
@@ -56,6 +86,7 @@ public partial class CombatArenaManager : MonoBehaviour
     private bool waveClearedAnnounced;
 
     private CleaveSpell playerCleave;
+    private PlayerCombatHealth playerHealth;
     private Transform playerTransform;
 
     private void Awake()
@@ -66,6 +97,7 @@ public partial class CombatArenaManager : MonoBehaviour
     private void Start()
     {
         playerCleave = FindAnyObjectByType<CleaveSpell>();
+        playerHealth = FindAnyObjectByType<PlayerCombatHealth>();
         var ctrl = FindAnyObjectByType<Karlson2DController>();
         if (ctrl != null) playerTransform = ctrl.transform;
 
@@ -148,11 +180,26 @@ public partial class CombatArenaManager : MonoBehaviour
     public void NotifyProjectileSliced()
     {
         ComboCount++;
-        comboTimer = 4.2f;
+        comboTimer = 4.5f;
         if (playerCleave != null)
             playerCleave.ResetCooldown();
 
         ShowBanner("BOLT SLICED!  [CLEAVE REFRESH]", new Color(1f, 0.78f, 0.25f), 1.05f);
+    }
+
+    public void NotifyMultiKill(int enemiesInOneSlash)
+    {
+        if (playerCleave != null)
+            playerCleave.ResetCooldown();
+
+        bool healed = playerHealth != null && playerHealth.HealOne();
+        string suffix = healed ? "  [+1 HP • REFRESH]" : "  [REFRESH]";
+
+        string title = enemiesInOneSlash >= 4 ? "DIMENSION CLEAVE!!"
+            : enemiesInOneSlash == 3 ? "TRIPLE SEVER!!"
+            : "DOUBLE SEVER!";
+
+        ShowBanner(title + suffix, new Color(1f, 0.3f, 0.2f), 1.65f);
     }
 
     public void NotifyEnemyKilled(EnemyBaseAI enemy, bool wasAirborne, string method, Color? customColor = null)

@@ -680,6 +680,9 @@ public class EnemyBaseAI : MonoBehaviour
         Vector3 hitPt = collision.contactCount > 0 ? collision.GetContact(0).point : GetAimTargetPosition();
 
         AnimeAudioManager.PlayWallSplat();
+        AnimeBloodFX.SpawnBloodBurst(hitPt, -collision.relativeVelocity.normalized, 1.05f, castDecals: true);
+        if (collision.contactCount > 0)
+            AnimeBloodFX.SpawnSurfaceSplatter(hitPt, collision.GetContact(0).normal, 1.65f);
         AnimeVFXLibrary.SpawnImpactFlare(
             hitPt + Vector3.back * 0.45f,
             new Color(5.5f, 5.2f, 4f, 1f),
@@ -729,6 +732,8 @@ public class EnemyBaseAI : MonoBehaviour
         IsDead = true;
 
         Vector3 center = GetAimTargetPosition();
+        AnimeBloodFX.SpawnBloodBurst(center, Vector3.right * facingDir, 1.35f, castDecals: true);
+        AnimeVFXLibrary.TriggerGrassWave(center, 0.4f, 18f, 0.48f, 1.65f, 4.2f, 0f);
         AnimeVFXLibrary.SpawnImpactFlare(
             center + Vector3.back * 0.5f,
             new Color(6f, 6f, 6f, 1f),
@@ -739,6 +744,12 @@ public class EnemyBaseAI : MonoBehaviour
         );
         AnimeVFXLibrary.SpawnFlashLight(center + Vector3.back * 0.7f, bannerColor, 11f, 10f, 0.25f);
         SpawnCombatSparks(center, bannerColor, 34);
+
+        if (Camera.main != null && Camera.main.TryGetComponent<SmoothCamera25D>(out var cam))
+            cam.TriggerKillZoomPunch(Vector3.right * facingDir, 1.0f);
+        var postFX = FindAnyObjectByType<PostFXJuiceController>();
+        if (postFX != null)
+            postFX.TriggerKillImpactFrame(0.95f);
 
         if (CombatArenaManager.Instance != null)
             CombatArenaManager.Instance.NotifyEnemyKilled(this, !IsGroundedNow(), styleLabel, bannerColor);

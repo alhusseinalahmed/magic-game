@@ -34,6 +34,7 @@ public class PlayerCombatHealth : MonoBehaviour
     private GUIStyle bannerStyle;
     private GUIStyle subStyle;
     private GUIStyle hintStyle;
+    private GUIStyle rankStyle;
     private Texture2D whiteTex;
 
     private void Awake()
@@ -126,6 +127,22 @@ public class PlayerCombatHealth : MonoBehaviour
         IsDead = false;
         invulnTimer = 0f;
         SetVisualVisibility(true);
+    }
+
+    public bool HealOne()
+    {
+        if (IsDead || CurrentHealth >= maxHealth)
+            return false;
+
+        CurrentHealth = Mathf.Min(maxHealth, CurrentHealth + 1);
+        AnimeVFXLibrary.SpawnFlashLight(
+            transform.position + Vector3.up * 1.1f + Vector3.back * 0.5f,
+            new Color(0.32f, 1f, 0.58f),
+            7.5f,
+            7f,
+            0.26f
+        );
+        return true;
     }
 
     public void RespawnPlayer(bool resetArena)
@@ -227,6 +244,13 @@ public class PlayerCombatHealth : MonoBehaviour
                 alignment = TextAnchor.LowerLeft
             };
             hintStyle.normal.textColor = new Color(1f, 1f, 1f, 0.78f);
+
+            rankStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 44,
+                fontStyle = FontStyle.BoldAndItalic,
+                alignment = TextAnchor.MiddleCenter
+            };
         }
     }
 
@@ -300,6 +324,35 @@ public class PlayerCombatHealth : MonoBehaviour
                 Color c = arena.BannerColor;
                 bannerStyle.normal.textColor = new Color(c.r, c.g, c.b, alpha);
                 GUI.Label(mainRect, arena.BannerText, bannerStyle);
+            }
+
+            // Top-right anime Style Rank badge (C -> B -> A -> S -> SS -> SSS)
+            if (arena.ComboCount >= 1)
+            {
+                float boxW = 124f;
+                float boxH = 84f;
+                float rx = Screen.width - boxW - 22f;
+                float ry = 18f;
+
+                GUI.color = new Color(0.05f, 0.05f, 0.08f, 0.58f);
+                GUI.DrawTexture(new Rect(rx, ry, boxW, boxH), whiteTex);
+
+                Color rc = arena.StyleRankColor;
+                rankStyle.normal.textColor = new Color(0f, 0f, 0f, 0.65f);
+                GUI.Label(new Rect(rx + 2f, ry + 4f, boxW, 52f), arena.StyleRankLabel, rankStyle);
+                rankStyle.normal.textColor = rc;
+                GUI.Label(new Rect(rx, ry + 2f, boxW, 52f), arena.StyleRankLabel, rankStyle);
+
+                // Combo countdown bar
+                float barW = (boxW - 20f) * arena.ComboNormalized;
+                GUI.color = new Color(1f, 1f, 1f, 0.16f);
+                GUI.DrawTexture(new Rect(rx + 10f, ry + 58f, boxW - 20f, 6f), whiteTex);
+                GUI.color = rc;
+                GUI.DrawTexture(new Rect(rx + 10f, ry + 58f, barW, 6f), whiteTex);
+                GUI.color = Color.white;
+
+                subStyle.normal.textColor = new Color(0.95f, 0.95f, 0.95f, 0.9f);
+                GUI.Label(new Rect(rx + 12f, ry + 64f, boxW - 20f, 18f), $"STREAK x{arena.ComboCount}", subStyle);
             }
         }
 

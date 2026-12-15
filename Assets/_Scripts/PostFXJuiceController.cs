@@ -49,6 +49,8 @@ public class PostFXJuiceController : MonoBehaviour
     private Color activeImpactTint = Color.white;
     private float impactLensSign = 1f;
     private float animeSnapTimer;
+    private float killFrameTimer;
+    private float killFrameDuration = 0.055f;
 
     private void Awake()
     {
@@ -124,10 +126,12 @@ public class PostFXJuiceController : MonoBehaviour
         float targetAimWeight = isCleaveAiming ? 1f : 0f;
         currentAimWeight = Mathf.Lerp(currentAimWeight, targetAimWeight, dt * stateTransitionSpeed);
 
-        // Decay slice impact pulse & anime contrast snap
+        // Decay slice impact pulse, anime contrast snap & kill impact frame
         impactPulse = Mathf.MoveTowards(impactPulse, 0f, dt * impactDecaySpeed);
         if (animeSnapTimer > 0f)
             animeSnapTimer = Mathf.Max(0f, animeSnapTimer - dt);
+        if (killFrameTimer > 0f)
+            killFrameTimer = Mathf.Max(0f, killFrameTimer - dt);
 
         // Speed-based chromatic aberration
         float speedRatio = 0f;
@@ -135,14 +139,18 @@ public class PostFXJuiceController : MonoBehaviour
             speedRatio = Mathf.Clamp01(Mathf.Abs(playerRigidbody.linearVelocity.x) / speedThreshold);
 
         float snapWeight = animeImpactSnapDuration > 0.001f ? (animeSnapTimer / animeImpactSnapDuration) : 0f;
+        float killFrameWeight = killFrameDuration > 0.001f ? (killFrameTimer / killFrameDuration) : 0f;
 
         if (colorAdjustments != null)
         {
-            colorAdjustments.contrast.Override(baseContrast + animeImpactContrastSnap * snapWeight);
-            colorAdjustments.saturation.Override(Mathf.Lerp(0f, cleaveAimSaturation, currentAimWeight) + (14f * impactPulse));
+            colorAdjustments.contrast.Override(baseContrast + animeImpactContrastSnap * snapWeight + 58f * killFrameWeight);
+            float baseSat = Mathf.Lerp(0f, cleaveAimSaturation, currentAimWeight) + (14f * impactPulse);
+            colorAdjustments.saturation.Override(Mathf.Lerp(baseSat, -68f, killFrameWeight * 0.85f));
             Color aimColor = Color.Lerp(Color.white, cleaveAimTint, currentAimWeight);
-            colorAdjustments.colorFilter.Override(Color.Lerp(aimColor, activeImpactTint, impactPulse * 0.75f));
-            colorAdjustments.postExposure.Override(sliceExposureSpike * impactPulse);
+            Color tint = Color.Lerp(aimColor, activeImpactTint, impactPulse * 0.75f);
+            tint = Color.Lerp(tint, new Color(1f, 0.92f, 0.82f, 1f), killFrameWeight * 0.7f);
+            colorAdjustments.colorFilter.Override(tint);
+            colorAdjustments.postExposure.Override(sliceExposureSpike * impactPulse + 0.55f * killFrameWeight);
         }
 
         if (vignette != null)
@@ -196,5 +204,15 @@ public class PostFXJuiceController : MonoBehaviour
         activeImpactTint = hurtImpactTint;
         impactLensSign = 1.15f;
         animeSnapTimer = animeImpactSnapDuration * 0.85f;
+    }
+
+    public void TriggerKillImpactFrame(float intensity = 1f)
+    {
+        impactPulse = Mathf.Clamp01(Mathf.Max(impactPulse, 0.95f * intensity));
+        activeImpactTint = new Color(1f, 0.72f, 0.58f, 1f);
+        impactLensSign = 1.25f;
+        animeSnapTimer = animeImpactSnapDuration * 1.45f;
+        killFrameDuration = Mathf.Lerp(0.048f, 0.075f, Mathf.Clamp01(intensity - 0.5f));
+        killFrameTimer = killFrameDuration;
     }
 }

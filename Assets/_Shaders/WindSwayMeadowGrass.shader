@@ -36,6 +36,7 @@ Shader "MagicGame/WindSwayMeadowGrass"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             // Global real-time interactive grass uniforms driven by AnimeVFXLibrary
+            float  _MagicUnscaledTime;
             float4 _GrassPlayerPos;       // xyz = player feet, w = parting radius
             float4 _GrassWaves[4];        // xyz = wave origin, w = current expanding radius
             float4 _GrassWaveParams[4];   // x = strength, y = ring width, z = dirBiasX, w = unused
@@ -134,20 +135,22 @@ Shader "MagicGame/WindSwayMeadowGrass"
                         }
 
                         float waveForce = ringMask * coneMask * strength;
-                        totalPushXZ += pushDir * (waveForce * 0.92);
-                        totalFlattenY += waveForce * 0.62;
-                        waveHighlight = max(waveHighlight, saturate(waveForce * 0.75));
+                        float tAnim = (_MagicUnscaledTime > 0.001) ? _MagicUnscaledTime : _Time.y;
+                        float violentWhip = sin(tAnim * 48.0 + posWS.x * 4.5 + posWS.z * 3.7) * 0.24 * waveForce;
+                        totalPushXZ += pushDir * (waveForce * 1.15) + float2(-pushDir.y, pushDir.x) * violentWhip;
+                        totalFlattenY += waveForce * 0.72;
+                        waveHighlight = max(waveHighlight, saturate(waveForce * 0.85));
                     }
                 }
 
-                // Clamp displacement so blades bend flat gracefully without stretching wildly
+                // Clamp displacement so blades whip violently flat during big Cleaves without exploding
                 float pushLen = length(totalPushXZ);
-                if (pushLen > 0.95)
-                    totalPushXZ = (totalPushXZ / pushLen) * 0.95;
+                if (pushLen > 1.38)
+                    totalPushXZ = (totalPushXZ / pushLen) * 1.38;
 
                 posWS.x += totalPushXZ.x * swayMask;
                 posWS.z += totalPushXZ.y * swayMask;
-                posWS.y -= min(totalFlattenY, 0.52) * swayMask;
+                posWS.y -= min(totalFlattenY, 0.64) * swayMask;
 
                 OUT.positionWS = posWS;
                 OUT.positionHCS = TransformWorldToHClip(posWS);
