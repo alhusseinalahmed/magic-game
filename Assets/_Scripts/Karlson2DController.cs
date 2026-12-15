@@ -599,6 +599,13 @@ public class Karlson2DController : MonoBehaviour
             float falloff = Mathf.Lerp(1.1f, 0.35f, Mathf.Clamp01(dist / slamShockwaveRadius));
 
             Vector3 impulse = (pushDir * (slamShockwaveImpulse * 0.7f) + Vector3.up * (slamShockwaveImpulse * 0.85f)) * falloff * intensity;
+            EnemyBaseAI enemy = body.GetComponentInParent<EnemyBaseAI>();
+            if (enemy != null)
+            {
+                enemy.OnTelekineticLaunch(impulse, breakShield: true);
+                continue;
+            }
+
             body.AddForce(impulse, ForceMode.Impulse);
             body.AddTorque(new Vector3(0f, 0f, Random.Range(-10f, 10f)), ForceMode.Impulse);
         }

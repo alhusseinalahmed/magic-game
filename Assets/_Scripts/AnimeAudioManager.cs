@@ -58,6 +58,14 @@ public partial class AnimeAudioManager : MonoBehaviour
     private AudioClip clipWallSlideLoop;
     private AudioClip clipMeadowBreezeLoop;
     private AudioClip clipSpellEquip;
+    private AudioClip clipEnemyTelegraph;
+    private AudioClip clipShieldClang;
+    private AudioClip clipShieldShatter;
+    private AudioClip clipProjectileFire;
+    private AudioClip clipProjectileDeflect;
+    private AudioClip clipPlayerHurt;
+    private AudioClip clipWallSplat;
+    private AudioClip clipWaveClear;
 
     private AudioSource[] oneShotPool;
     private int poolCursor;
@@ -291,6 +299,54 @@ public partial class AnimeAudioManager : MonoBehaviour
         m.PlayOneShot(m.customSpellEquip, m.clipSpellEquip, 0.42f * m.spellVolume, pitch, pitch + 0.02f);
     }
 
+    public static void PlayEnemyTelegraph()
+    {
+        var m = EnsureInstance();
+        m.PlayOneShot(null, m.clipEnemyTelegraph, 0.48f * m.spellVolume, 0.96f, 1.08f);
+    }
+
+    public static void PlayShieldClang()
+    {
+        var m = EnsureInstance();
+        m.PlayOneShot(null, m.clipShieldClang, 0.72f * m.spellVolume, 0.94f, 1.06f);
+    }
+
+    public static void PlayShieldShatter()
+    {
+        var m = EnsureInstance();
+        m.PlayOneShot(null, m.clipShieldShatter, 0.88f * m.spellVolume, 0.95f, 1.05f);
+    }
+
+    public static void PlayProjectileFire()
+    {
+        var m = EnsureInstance();
+        m.PlayOneShot(null, m.clipProjectileFire, 0.46f * m.spellVolume, 0.92f, 1.12f);
+    }
+
+    public static void PlayProjectileDeflect()
+    {
+        var m = EnsureInstance();
+        m.PlayOneShot(null, m.clipProjectileDeflect, 0.82f * m.spellVolume, 0.98f, 1.08f);
+    }
+
+    public static void PlayPlayerHurt()
+    {
+        var m = EnsureInstance();
+        m.PlayOneShot(null, m.clipPlayerHurt, 0.82f * m.spellVolume, 0.94f, 1.04f);
+    }
+
+    public static void PlayWallSplat()
+    {
+        var m = EnsureInstance();
+        m.PlayOneShot(null, m.clipWallSplat, 0.68f * m.spellVolume, 0.90f, 1.10f);
+    }
+
+    public static void PlayWaveClear()
+    {
+        var m = EnsureInstance();
+        m.PlayOneShot(null, m.clipWaveClear, 0.65f * m.spellVolume, 1.0f, 1.0f);
+    }
+
     // -------------------------------------------------------------------------
     // PROCEDURAL ANIME AUDIO SYNTHESIZER (44.1 kHz Filtered DSP)
     // -------------------------------------------------------------------------
@@ -316,6 +372,14 @@ public partial class AnimeAudioManager : MonoBehaviour
         clipWallSlideLoop = BuildScrapeLoop("SFX_WallSlideLoop", 1.1f, 920f, 2400f, 202);
         clipMeadowBreezeLoop = BuildScrapeLoop("SFX_MeadowBreeze", 2.4f, 190f, 520f, 303);
         clipSpellEquip = BuildSpellEquip();
+        clipEnemyTelegraph = BuildEnemyTelegraph();
+        clipShieldClang = BuildShieldClang();
+        clipShieldShatter = BuildShieldShatter();
+        clipProjectileFire = BuildProjectileFire();
+        clipProjectileDeflect = BuildProjectileDeflect();
+        clipPlayerHurt = BuildPlayerHurt();
+        clipWallSplat = BuildWallSplat();
+        clipWaveClear = BuildWaveClear();
     }
 
     // 1. Anime Time-Freeze Bass Drop + Glass Harmonic Chime
@@ -824,6 +888,184 @@ public partial class AnimeAudioManager : MonoBehaviour
             data[i] = s * 0.7f;
         }
         return CreateClip("SFX_SpellEquip", data);
+    }
+
+    // 19. Crisp Anime Enemy Attack Warning Glint
+    private AudioClip BuildEnemyTelegraph()
+    {
+        float dur = 0.22f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        float p1 = 0f, p2 = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)SampleRate;
+            float u = t / dur;
+            float f1 = Mathf.Lerp(1040f, 1560f, Mathf.Pow(u, 0.6f));
+            p1 += (2f * Mathf.PI * f1) / SampleRate;
+            p2 += (2f * Mathf.PI * (f1 * 1.5f)) / SampleRate;
+            float env = Mathf.Clamp01(t / 0.008f) * Mathf.Exp(-u * 5.5f);
+            data[i] = SoftClip((Mathf.Sin(p1) * 0.55f + Mathf.Sin(p2) * 0.35f) * env);
+        }
+        return CreateClip("SFX_EnemyTelegraph", data);
+    }
+
+    // 20. Metallic Arcane Barrier Deflection Clang (Cleave hits active shield!)
+    private AudioClip BuildShieldClang()
+    {
+        float dur = 0.28f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)SampleRate;
+            float u = t / dur;
+            float env = Mathf.Clamp01(t / 0.003f) * Mathf.Exp(-u * 6.5f);
+            float bell = Mathf.Sin(2f * Mathf.PI * 520f * t) * 0.5f
+                       + Mathf.Sin(2f * Mathf.PI * 1190f * t) * 0.4f
+                       + Mathf.Sin(2f * Mathf.PI * 1840f * t) * 0.3f;
+            data[i] = SoftClip(bell * env * 1.25f);
+        }
+        return CreateClip("SFX_ShieldClang", data);
+    }
+
+    // 21. Dramatic Crystalline Arcane Shield Shatter + Sub Burst!
+    private AudioClip BuildShieldShatter()
+    {
+        float dur = 0.48f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        var rng = new System.Random(404);
+        float lp = 0f, hp = 0f, pSub = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)SampleRate;
+            float u = t / dur;
+            float subF = Mathf.Lerp(150f, 38f, Mathf.Pow(u, 0.38f));
+            pSub += (2f * Mathf.PI * subF) / SampleRate;
+            float boom = Mathf.Sin(pSub) * Mathf.Exp(-u * 4.5f) * 0.9f;
+
+            // Glass-crystal shards shimmering
+            float shards = (Mathf.Sin(2f * Mathf.PI * 2420f * t) * 0.4f
+                          + Mathf.Sin(2f * Mathf.PI * 3310f * t) * 0.32f
+                          + Mathf.Sin(2f * Mathf.PI * 4680f * t) * 0.22f) * Mathf.Exp(-u * 5.2f);
+
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += CutoffAlpha(5200f) * (white - lp);
+            hp += CutoffAlpha(1500f) * (lp - hp);
+            float crackle = (lp - hp) * Mathf.Exp(-u * 7.5f) * 1.1f;
+
+            data[i] = SoftClip((boom + shards + crackle) * 1.15f);
+        }
+        return CreateClip("SFX_ShieldShatter", data);
+    }
+
+    // 22. Arcane Bolt Fire Cast
+    private AudioClip BuildProjectileFire()
+    {
+        float dur = 0.22f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        var rng = new System.Random(505);
+        float lp = 0f, p = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)SampleRate;
+            float u = t / dur;
+            float f = Mathf.Lerp(920f, 320f, Mathf.Pow(u, 0.5f));
+            p += (2f * Mathf.PI * f) / SampleRate;
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += CutoffAlpha(2400f) * (white - lp);
+            data[i] = SoftClip((Mathf.Sin(p) * 0.55f + lp * 0.55f) * Mathf.Exp(-u * 5.5f));
+        }
+        return CreateClip("SFX_ProjectileFire", data);
+    }
+
+    // 23. Ultra-Satisfying Aard Projectile Deflect Ping-Boom!
+    private AudioClip BuildProjectileDeflect()
+    {
+        float dur = 0.32f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        float p1 = 0f, p2 = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)SampleRate;
+            float u = t / dur;
+            float f1 = Mathf.Lerp(740f, 1480f, Mathf.Pow(u, 0.4f));
+            p1 += (2f * Mathf.PI * f1) / SampleRate;
+            p2 += (2f * Mathf.PI * (f1 * 1.5f)) / SampleRate;
+            float chime = (Mathf.Sin(p1) * 0.6f + Mathf.Sin(p2) * 0.4f) * Mathf.Clamp01(t / 0.005f) * Mathf.Exp(-u * 5.5f);
+            float sub = Mathf.Sin(2f * Mathf.PI * 120f * t) * Mathf.Exp(-u * 10f) * 0.65f;
+            data[i] = SoftClip((chime + sub) * 1.25f);
+        }
+        return CreateClip("SFX_ProjectileDeflect", data);
+    }
+
+    // 24. Player Hurt Thud
+    private AudioClip BuildPlayerHurt()
+    {
+        float dur = 0.28f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        var rng = new System.Random(606);
+        float lp = 0f, p = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)SampleRate;
+            float u = t / dur;
+            float f = Mathf.Lerp(160f, 52f, u);
+            p += (2f * Mathf.PI * f) / SampleRate;
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += CutoffAlpha(950f) * (white - lp);
+            data[i] = SoftClip((Mathf.Sin(p) * 0.9f + lp * 0.6f) * Mathf.Exp(-u * 5.8f) * 1.2f);
+        }
+        return CreateClip("SFX_PlayerHurt", data);
+    }
+
+    // 25. Enemy Wall-Splat Crunch
+    private AudioClip BuildWallSplat()
+    {
+        float dur = 0.24f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        var rng = new System.Random(707);
+        float lp = 0f, p = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)SampleRate;
+            float u = t / dur;
+            float f = Mathf.Lerp(130f, 42f, u);
+            p += (2f * Mathf.PI * f) / SampleRate;
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += CutoffAlpha(1600f) * (white - lp);
+            data[i] = SoftClip((Mathf.Sin(p) * 0.85f + lp * 0.9f) * Mathf.Exp(-u * 8f) * 1.2f);
+        }
+        return CreateClip("SFX_WallSplat", data);
+    }
+
+    // 26. Triumphant Fairytale Wave-Clear Arpeggio Chime
+    private AudioClip BuildWaveClear()
+    {
+        float dur = 0.65f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        float[] notes = { 523.25f, 659.25f, 783.99f, 1046.5f }; // C5-E5-G5-C6
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)SampleRate;
+            float sum = 0f;
+            for (int k = 0; k < notes.Length; k++)
+            {
+                float start = k * 0.085f;
+                if (t < start) continue;
+                float lt = t - start;
+                float env = Mathf.Clamp01(lt / 0.008f) * Mathf.Exp(-lt * 5.2f);
+                sum += (Mathf.Sin(2f * Mathf.PI * notes[k] * lt) * 0.45f + Mathf.Sin(2f * Mathf.PI * notes[k] * 2f * lt) * 0.16f) * env;
+            }
+            data[i] = SoftClip(sum * 0.85f);
+        }
+        return CreateClip("SFX_WaveClear", data);
     }
 
     private static float CutoffAlpha(float hz)

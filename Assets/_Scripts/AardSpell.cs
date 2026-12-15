@@ -295,14 +295,15 @@ public class AardSpell : SpellBase
         Vector3 aimDir3D = new Vector3(aimDir2D.x, aimDir2D.y, 0f);
         float halfAngle = coneAngle * 0.5f;
 
-        // 1. Find all Rigidbodies inside blast radius and filter by cone angle
+        // 1. Find all Rigidbodies & arcane projectiles inside blast radius and filter by cone angle
         Collider[] hits = Physics.OverlapSphere(
             origin,
             blastRange,
             affectedLayers,
-            QueryTriggerInteraction.Ignore
+            QueryTriggerInteraction.Collide
         );
         HashSet<Rigidbody> blastedBodies = new HashSet<Rigidbody>();
+        HashSet<ArcaneProjectile> deflectedProjectiles = new HashSet<ArcaneProjectile>();
 
         if (controller != null && Mathf.Abs(aimDir2D.x) > 0.1f)
             controller.SetFacingDirection(aimDir2D.x);
@@ -315,21 +316,36 @@ public class AardSpell : SpellBase
             if (col.transform.root == transform.root)
                 continue;
 
-            Rigidbody rb = col.attachedRigidbody;
-            if (rb == null || rb.isKinematic || blastedBodies.Contains(rb))
-                continue;
-
             Vector3 toTarget = col.bounds.center - origin;
             Vector2 toTarget2D = new Vector2(toTarget.x, toTarget.y);
             float dist = toTarget2D.magnitude;
 
-            // Allow very close objects (within 1.5m) even at steep angles so feet debris clears too
+            // Allow very close objects (within 2.0m) even at steep angles so feet debris & point-blank bolts deflect reliably
             float angle = dist > 0.05f ? Vector2.Angle(aimDir2D, toTarget2D) : 0f;
-            if (angle <= halfAngle || dist <= 1.5f)
+            bool inCone = angle <= halfAngle || dist <= 2.0f;
+            if (!inCone)
+                continue;
+
+            ArcaneProjectile proj = col.GetComponentInParent<ArcaneProjectile>();
+            if (proj != null)
             {
-                blastedBodies.Add(rb);
-                ApplyTelekineticImpulse(rb, aimDir3D, dist);
+                if (!deflectedProjectiles.Contains(proj))
+                {
+                    deflectedProjectiles.Add(proj);
+                    proj.Deflect(aimDir3D, transform);
+                }
+                continue;
             }
+
+            if (col.isTrigger)
+                continue;
+
+            Rigidbody rb = col.attachedRigidbody;
+            if (rb == null || rb.isKinematic || blastedBodies.Contains(rb))
+                continue;
+
+            blastedBodies.Add(rb);
+            ApplyTelekineticImpulse(rb, aimDir3D, dist);
         }
 
         // 2. Spawn expanding air-warp crescent shockwaves, origin flare, flash light, wind streaks & grass tsunami!
@@ -381,6 +397,13 @@ public class AardSpell : SpellBase
         float falloff = Mathf.Lerp(1.15f, 0.55f, Mathf.Clamp01(distance / blastRange));
         Vector3 launchVelocity =
             (aimDir3D * blastImpulse + Vector3.up * upwardLiftImpulse) * falloff;
+
+        EnemyBaseAI enemy = rb.GetComponentInParent<EnemyBaseAI>();
+        if (enemy != null)
+        {
+            enemy.OnTelekineticLaunch(launchVelocity, breakShield: true);
+            return;
+        }
 
         rb.linearVelocity = Vector3.zero;
         rb.AddForce(launchVelocity, ForceMode.Impulse);

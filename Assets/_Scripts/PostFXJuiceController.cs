@@ -29,6 +29,7 @@ public class PostFXJuiceController : MonoBehaviour
     public float impactDecaySpeed = 7.5f;
     public Color cleaveImpactTint = new Color(1f, 0.86f, 0.72f, 1f);
     public Color aardImpactTint = new Color(0.75f, 0.94f, 1f, 1f);
+    public Color hurtImpactTint = new Color(1f, 0.38f, 0.38f, 1f);
     public float animeImpactContrastSnap = 28f;
     public float animeImpactSnapDuration = 0.045f;
 
@@ -187,5 +188,13 @@ public class PostFXJuiceController : MonoBehaviour
         impactPulse = Mathf.Clamp01(impactPulse + intensity);
         activeImpactTint = aardImpactTint;
         impactLensSign = -0.85f; // Outward telekinetic punch distortion
+    }
+
+    public void TriggerHurtFlash(float intensity = 0.9f)
+    {
+        impactPulse = Mathf.Clamp01(impactPulse + intensity);
+        activeImpactTint = hurtImpactTint;
+        impactLensSign = 1.15f;
+        animeSnapTimer = animeImpactSnapDuration * 0.85f;
     }
 }

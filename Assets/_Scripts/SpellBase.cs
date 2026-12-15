@@ -11,6 +11,11 @@ public abstract class SpellBase : MonoBehaviour
     public bool IsOnCooldown => cooldownTimer > 0f;
     public float CooldownNormalized => cooldown > 0f ? Mathf.Clamp01(cooldownTimer / cooldown) : 0f;
 
+    public void ResetCooldown()
+    {
+        cooldownTimer = 0f;
+    }
+
     protected virtual void Update()
     {
         if (cooldownTimer > 0f)

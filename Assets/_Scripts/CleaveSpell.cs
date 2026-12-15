@@ -68,7 +68,7 @@ public class CleaveSpell : SpellBase
         mainCam = Camera.main;
         if (mainCam != null)
             smoothCam = mainCam.GetComponent<SmoothCamera25D>();
-        postFX = FindFirstObjectByType<PostFXJuiceController>();
+        postFX = FindAnyObjectByType<PostFXJuiceController>();
 
         savedFixedDelta = Time.fixedDeltaTime;
         effectiveSliceMask = sliceableLayers.value == 0 ? ~0 : sliceableLayers;
@@ -348,19 +348,59 @@ public class CleaveSpell : SpellBase
         Quaternion boxOrientation = Quaternion.LookRotation(Vector3.forward, planeNormal);
         Vector3 halfExtents = new Vector3(length * 0.5f, slashThickness * 0.5f, 5f);
 
-        Collider[] hits = Physics.OverlapBox(midPoint, halfExtents, boxOrientation, effectiveSliceMask);
+        Collider[] hits = Physics.OverlapBox(midPoint, halfExtents, boxOrientation, effectiveSliceMask, QueryTriggerInteraction.Collide);
 
         HashSet<GameObject> targetsToSlice = new HashSet<GameObject>();
+        HashSet<EnemyBaseAI> shieldedEnemiesHit = new HashSet<EnemyBaseAI>();
+        HashSet<ArcaneProjectile> projectilesToSlice = new HashSet<ArcaneProjectile>();
+
         foreach (Collider hit in hits)
         {
-            Sliceable sliceable = hit.GetComponentInParent<Sliceable>();
-            if (sliceable != null && sliceable.canBeSliced)
+            ArcaneProjectile proj = hit.GetComponentInParent<ArcaneProjectile>();
+            if (proj != null && !proj.isDeflected)
             {
-                targetsToSlice.Add(sliceable.gameObject);
+                projectilesToSlice.Add(proj);
+                continue;
+            }
+
+            Sliceable sliceable = hit.GetComponentInParent<Sliceable>();
+            if (sliceable != null)
+            {
+                if (sliceable.canBeSliced)
+                {
+                    targetsToSlice.Add(sliceable.gameObject);
+                }
+                else
+                {
+                    EnemyBaseAI shieldedEnemy = sliceable.GetComponent<EnemyBaseAI>();
+                    if (shieldedEnemy != null && shieldedEnemy.hasShield)
+                        shieldedEnemiesHit.Add(shieldedEnemy);
+                }
             }
         }
 
+        // Also catch any projectile triggers even if sliceableLayers excludes their layer
+        Collider[] projHits = Physics.OverlapBox(midPoint, halfExtents, boxOrientation, ~0, QueryTriggerInteraction.Collide);
+        foreach (Collider hit in projHits)
+        {
+            ArcaneProjectile proj = hit.GetComponentInParent<ArcaneProjectile>();
+            if (proj != null && !proj.isDeflected)
+                projectilesToSlice.Add(proj);
+        }
+
         int slicedCount = 0;
+        foreach (ArcaneProjectile proj in projectilesToSlice)
+        {
+            if (proj != null && proj.SliceProjectile(slashDir))
+                slicedCount++;
+        }
+
+        foreach (EnemyBaseAI shielded in shieldedEnemiesHit)
+        {
+            if (shielded != null)
+                shielded.OnCleaveBlockedByShield(shielded.GetAimTargetPosition());
+        }
+
         foreach (GameObject target in targetsToSlice)
         {
             Vector3 targetCenter = target.TryGetComponent<Collider>(out var c) ? c.bounds.center : target.transform.position;
