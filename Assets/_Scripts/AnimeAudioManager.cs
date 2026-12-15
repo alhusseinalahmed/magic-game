@@ -66,6 +66,11 @@ public partial class AnimeAudioManager : MonoBehaviour
     private AudioClip clipPlayerHurt;
     private AudioClip clipWallSplat;
     private AudioClip clipWaveClear;
+    private AudioClip clipSlowMoEnter;
+    private AudioClip clipSlowMoExit;
+    private AudioClip clipSlowMoLoop;
+    private AudioClip clipSuperJumpChargeLoop;
+    private AudioClip clipSuperJumpLaunch;
 
     private AudioSource[] oneShotPool;
     private int poolCursor;
@@ -74,11 +79,16 @@ public partial class AnimeAudioManager : MonoBehaviour
     private AudioSource slideLoopSource;
     private AudioSource wallSlideLoopSource;
     private AudioSource meadowBreezeSource;
+    private AudioSource slowMoLoopSource;
+    private AudioSource superJumpChargeSource;
 
     private float targetCleaveHumVol;
     private float targetSlideVol;
     private float targetWallSlideVol;
     private float targetMeadowBreezeVol;
+    private float targetSlowMoVol;
+    private float targetSuperChargeVol;
+    private float targetSuperChargePitch = 1f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
@@ -130,6 +140,8 @@ public partial class AnimeAudioManager : MonoBehaviour
         slideLoopSource = CreateLoopSource();
         wallSlideLoopSource = CreateLoopSource();
         meadowBreezeSource = CreateLoopSource();
+        slowMoLoopSource = CreateLoopSource();
+        superJumpChargeSource = CreateLoopSource();
     }
 
     private AudioSource CreateLoopSource()
@@ -150,6 +162,10 @@ public partial class AnimeAudioManager : MonoBehaviour
         FadeLoop(slideLoopSource, clipSlideLoop, targetSlideVol * masterVolume * movementVolume, dt * 14f);
         FadeLoop(wallSlideLoopSource, clipWallSlideLoop, targetWallSlideVol * masterVolume * movementVolume, dt * 14f);
         FadeLoop(meadowBreezeSource, clipMeadowBreezeLoop, targetMeadowBreezeVol * masterVolume, dt * 1.5f);
+        FadeLoop(slowMoLoopSource, clipSlowMoLoop, targetSlowMoVol * masterVolume * movementVolume, dt * 8f);
+        FadeLoop(superJumpChargeSource, clipSuperJumpChargeLoop, targetSuperChargeVol * masterVolume * movementVolume, dt * 16f);
+        if (superJumpChargeSource != null)
+            superJumpChargeSource.pitch = Mathf.Lerp(superJumpChargeSource.pitch, targetSuperChargePitch, dt * 14f);
     }
 
     private void FadeLoop(AudioSource src, AudioClip clip, float targetVol, float step)
@@ -347,6 +363,40 @@ public partial class AnimeAudioManager : MonoBehaviour
         m.PlayOneShot(null, m.clipWaveClear, 0.65f * m.spellVolume, 1.0f, 1.0f);
     }
 
+    public static void PlaySlowMoEnter()
+    {
+        var m = EnsureInstance();
+        m.PlayOneShot(null, m.clipSlowMoEnter, 0.42f * m.movementVolume, 0.98f, 1.02f);
+    }
+
+    public static void PlaySlowMoExit()
+    {
+        var m = EnsureInstance();
+        m.PlayOneShot(null, m.clipSlowMoExit, 0.34f * m.movementVolume, 0.98f, 1.03f);
+    }
+
+    public static void SetIdleSlowMoLoop(bool active)
+    {
+        if (instance == null && !active) return;
+        EnsureInstance().targetSlowMoVol = active ? 0.28f : 0f;
+    }
+
+    public static void SetSuperJumpCharge(bool active, float charge01)
+    {
+        if (instance == null && !active) return;
+        var m = EnsureInstance();
+        m.targetSuperChargeVol = active ? Mathf.Lerp(0.22f, 0.54f, Mathf.Clamp01(charge01)) : 0f;
+        m.targetSuperChargePitch = Mathf.Lerp(0.82f, 1.78f, Mathf.Clamp01(charge01));
+    }
+
+    public static void PlaySuperJumpLaunch(float charge01 = 1f)
+    {
+        var m = EnsureInstance();
+        float vol = Mathf.Lerp(0.62f, 1.0f, Mathf.Clamp01(charge01)) * m.spellVolume;
+        float pitch = Mathf.Lerp(0.88f, 1.12f, Mathf.Clamp01(charge01));
+        m.PlayOneShot(null, m.clipSuperJumpLaunch, vol, pitch - 0.02f, pitch + 0.02f);
+    }
+
     // -------------------------------------------------------------------------
     // PROCEDURAL ANIME AUDIO SYNTHESIZER (44.1 kHz Filtered DSP)
     // -------------------------------------------------------------------------
@@ -380,6 +430,11 @@ public partial class AnimeAudioManager : MonoBehaviour
         clipPlayerHurt = BuildPlayerHurt();
         clipWallSplat = BuildWallSplat();
         clipWaveClear = BuildWaveClear();
+        clipSlowMoEnter = BuildSlowMoEnter();
+        clipSlowMoExit = BuildSlowMoExit();
+        clipSlowMoLoop = BuildSlowMoLoop();
+        clipSuperJumpChargeLoop = BuildSuperJumpChargeLoop();
+        clipSuperJumpLaunch = BuildSuperJumpLaunch();
     }
 
     // 1. Anime Time-Freeze Bass Drop + Glass Harmonic Chime
@@ -1066,6 +1121,120 @@ public partial class AnimeAudioManager : MonoBehaviour
             data[i] = SoftClip(sum * 0.85f);
         }
         return CreateClip("SFX_WaveClear", data);
+    }
+
+    // 27. Karlson Idle Slow-Mo Enter (Smooth downward bass time-warp sweep)
+    private AudioClip BuildSlowMoEnter()
+    {
+        float dur = 0.28f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        var rng = new System.Random(401);
+        float p = 0f, lp = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float u = i / (float)n;
+            float f = Mathf.Lerp(210f, 54f, Mathf.Pow(u, 0.55f));
+            p += (2f * Mathf.PI * f) / SampleRate;
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += CutoffAlpha(Mathf.Lerp(950f, 180f, u)) * (white - lp);
+            float env = Mathf.Sin(u * Mathf.PI) * Mathf.Exp(-u * 1.4f);
+            data[i] = SoftClip((Mathf.Sin(p) * 0.72f + lp * 0.55f) * env * 1.15f);
+        }
+        return CreateClip("SFX_SlowMoEnter", data);
+    }
+
+    // 28. Karlson Idle Slow-Mo Exit (Crisp rising snap back to full speed)
+    private AudioClip BuildSlowMoExit()
+    {
+        float dur = 0.20f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        var rng = new System.Random(402);
+        float p = 0f, lp = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float u = i / (float)n;
+            float f = Mathf.Lerp(62f, 250f, u * u);
+            p += (2f * Mathf.PI * f) / SampleRate;
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += CutoffAlpha(Mathf.Lerp(220f, 1400f, u)) * (white - lp);
+            float env = Mathf.Sin(u * Mathf.PI);
+            data[i] = SoftClip((Mathf.Sin(p) * 0.62f + lp * 0.52f) * env);
+        }
+        return CreateClip("SFX_SlowMoExit", data);
+    }
+
+    // 29. Hypnotic Pulsing Time-Dilation Loop
+    private AudioClip BuildSlowMoLoop()
+    {
+        float dur = 1.6f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)SampleRate;
+            float pulse = 0.62f + 0.38f * Mathf.Sin(2f * Mathf.PI * (t / dur) * 2f);
+            float sub = Mathf.Sin(2f * Mathf.PI * 52f * t) * 0.55f
+                      + Mathf.Sin(2f * Mathf.PI * 104f * t) * 0.18f
+                      + Mathf.Sin(2f * Mathf.PI * 156f * t) * 0.08f;
+            data[i] = SoftClip(sub * pulse);
+        }
+        return CreateClip("SFX_SlowMoLoop", data);
+    }
+
+    // 30. Super Charge Jump Coil Hum Loop
+    private AudioClip BuildSuperJumpChargeLoop()
+    {
+        float dur = 1.0f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        var rng = new System.Random(405);
+        float lp = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)SampleRate;
+            float shimmer = 0.8f + 0.2f * Mathf.Sin(2f * Mathf.PI * 14f * t);
+            float tone = Mathf.Sin(2f * Mathf.PI * 165f * t) * 0.45f
+                       + Mathf.Sin(2f * Mathf.PI * 330f * t) * 0.28f
+                       + Mathf.Sin(2f * Mathf.PI * 495f * t) * 0.14f;
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += CutoffAlpha(680f) * (white - lp);
+            data[i] = SoftClip((tone + lp * 0.32f) * shimmer);
+        }
+        return CreateClip("SFX_SuperJumpChargeLoop", data);
+    }
+
+    // 31. Explosive Anime Super-Jump Sonic Boom & Skyward Whoosh
+    private AudioClip BuildSuperJumpLaunch()
+    {
+        float dur = 0.54f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        var rng = new System.Random(409);
+        float pSub = 0f, pChime = 0f, lp = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)SampleRate;
+            float u = t / dur;
+            // Heavy ground-cracking sonic thump (155 Hz -> 36 Hz)
+            float subFreq = Mathf.Lerp(160f, 36f, Mathf.Pow(u, 0.35f));
+            pSub += (2f * Mathf.PI * subFreq) / SampleRate;
+            float boom = Mathf.Sin(pSub) * Mathf.Exp(-u * 6.2f) * 0.95f;
+
+            // Soaring upward wind rush
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += CutoffAlpha(Mathf.Lerp(2800f, 650f, u)) * (white - lp);
+            float rush = lp * Mathf.Clamp01(t / 0.015f) * Mathf.Exp(-u * 3.8f) * 0.85f;
+
+            // Bright anime ascending wind-bell harmonic
+            float chimeFreq = Mathf.Lerp(420f, 1180f, Mathf.Pow(u, 0.65f));
+            pChime += (2f * Mathf.PI * chimeFreq) / SampleRate;
+            float chime = Mathf.Sin(pChime) * Mathf.Exp(-u * 5.5f) * 0.28f;
+
+            data[i] = SoftClip((boom + rush + chime) * 1.25f);
+        }
+        return CreateClip("SFX_SuperJumpLaunch", data);
     }
 
     private static float CutoffAlpha(float hz)

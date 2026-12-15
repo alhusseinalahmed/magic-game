@@ -121,6 +121,8 @@ public partial class CombatArenaManager : MonoBehaviour
 
     private void Update()
     {
+        if (GamePauseMenu.IsPaused) return;
+
         float dt = Time.unscaledDeltaTime;
 
         if (comboTimer > 0f)

@@ -37,6 +37,13 @@ public class Karlson2DController : MonoBehaviour
     public float slamShockwaveRadius = 6.0f;
     public float slamShockwaveImpulse = 16f;
 
+    [Header("Super Charge Jump (Hold S/C on Ground + Space)")]
+    public float superJumpChargeTime = 0.60f;
+    public float superJumpMinCharge = 0.22f;
+    public float superJumpMinForce = 21.5f;
+    public float superJumpMaxForce = 31.5f;
+    public float superJumpHorizontalAssist = 4.5f;
+
     [Header("Karlson 2D Idle Slow-Mo")]
     public bool enableIdleSlowMo = true;
     [Range(0.1f, 1f)] public float idleTimeScale = 0.5f;
@@ -54,6 +61,9 @@ public class Karlson2DController : MonoBehaviour
     public bool IsCrouching => isCrouching;
     public bool IsWallSliding => isWallSliding;
     public bool IsGroundSlamming => isGroundSlamming;
+    public bool IsChargingSuperJump => isChargingSuperJump;
+    public float SuperJumpCharge => superJumpCharge;
+    public bool IsIdleSlowMoActive => isIdleSlowMoActive;
     public int WallDirection => wallDirection;
     public Vector3 WallContactPoint => wallContactPoint;
     public float MoveInput => moveInput;
@@ -78,6 +88,12 @@ public class Karlson2DController : MonoBehaviour
     private float lastAirVerticalVel;
     private bool isCrouching;
     private bool isSliding;
+    private bool isChargingSuperJump;
+    private float superJumpCharge;
+    private bool isSuperJumping;
+    private bool isIdleSlowMoActive;
+    private float idleSlowMoSettleTimer;
+    private PostFXJuiceController postFX;
 
     private int airJumpsRemaining;
     private float coyoteTimer;
@@ -112,6 +128,7 @@ public class Karlson2DController : MonoBehaviour
     private void Awake()
     {
         animeJuice = GetComponentInChildren<AnimeCharacterJuice>();
+        postFX = FindAnyObjectByType<PostFXJuiceController>();
         rb = GetComponent<Rigidbody>();
         col = GetComponent<CapsuleCollider>();
         defaultHeight = col.height;
@@ -160,6 +177,8 @@ public class Karlson2DController : MonoBehaviour
 
     private void Update()
     {
+        if (GamePauseMenu.IsPaused) return;
+
         Keyboard kb = Keyboard.current;
         if (kb == null) return;
 
@@ -175,7 +194,10 @@ public class Karlson2DController : MonoBehaviour
         else
             jumpBufferTimer -= Time.unscaledDeltaTime;
 
-        if (jumpReleased && rb.linearVelocity.y > 0f)
+        if (isSuperJumping && (rb.linearVelocity.y <= 0f || isGrounded))
+            isSuperJumping = false;
+
+        if (jumpReleased && rb.linearVelocity.y > 0f && !isSuperJumping)
             rb.linearVelocity = new Vector3(rb.linearVelocity.x, rb.linearVelocity.y * 0.5f, 0f);
 
         bool slamPressed = kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame;
@@ -184,15 +206,34 @@ public class Karlson2DController : MonoBehaviour
             StartGroundSlam();
         }
 
-        // S / DownArrow in air triggers Rocket Ground-Slam; on ground it crouches/slides as usual
+        // S / DownArrow in air triggers Rocket Ground-Slam; on ground it crouches/slides and charges Super Jump!
         bool crouchHeld = kb.leftCtrlKey.isPressed || kb.cKey.isPressed
             || (isGrounded && !isGroundSlamming && (kb.sKey.isPressed || kb.downArrowKey.isPressed));
         if (skidCooldownTimer > 0f)
             skidCooldownTimer -= Time.unscaledDeltaTime;
 
         HandleCrouchInput(crouchHeld);
+        UpdateSuperJumpCharge(crouchHeld);
         HandleKarlsonTimeScale();
         UpdateVisualsAndAnimations();
+    }
+
+    private void UpdateSuperJumpCharge(bool crouchHeld)
+    {
+        bool canCharge = isGrounded && crouchHeld && !isSliding && !isGroundSlamming && !isCleaveTimeStopped;
+        if (canCharge)
+        {
+            isChargingSuperJump = true;
+            superJumpCharge = Mathf.Clamp01(superJumpCharge + Time.unscaledDeltaTime / Mathf.Max(0.15f, superJumpChargeTime));
+        }
+        else
+        {
+            isChargingSuperJump = false;
+            superJumpCharge = Mathf.MoveTowards(superJumpCharge, 0f, Time.unscaledDeltaTime * 3.5f);
+        }
+
+        if (animeJuice != null)
+            animeJuice.SetSuperJumpCharge(isChargingSuperJump && superJumpCharge > 0.06f, superJumpCharge);
     }
 
     private void FixedUpdate()
@@ -208,7 +249,24 @@ public class Karlson2DController : MonoBehaviour
         {
             if (coyoteTimer > 0f)
             {
-                PerformJump(Vector3.up * jumpForce, JumpKind.Ground, 0);
+                if (superJumpCharge >= superJumpMinCharge)
+                {
+                    float chargeLevel = Mathf.InverseLerp(superJumpMinCharge, 1f, superJumpCharge);
+                    float launchUp = Mathf.Lerp(superJumpMinForce, superJumpMaxForce, chargeLevel);
+                    float launchX = rb.linearVelocity.x + moveInput * superJumpHorizontalAssist;
+                    float capturedCharge = superJumpCharge;
+                    superJumpCharge = 0f;
+                    isChargingSuperJump = false;
+                    isSuperJumping = true;
+                    isCrouching = false;
+                    col.height = defaultHeight;
+                    col.center = defaultCenter;
+                    PerformJump(new Vector3(launchX, launchUp, 0f), JumpKind.Super, 0, capturedCharge);
+                }
+                else
+                {
+                    PerformJump(Vector3.up * jumpForce, JumpKind.Ground, 0);
+                }
             }
             else if ((isTouchingWall || wallCoyoteTimer > 0f) && !isGrounded)
             {
@@ -392,9 +450,9 @@ public class Karlson2DController : MonoBehaviour
             rb.AddForce(Vector3.down * extraGravity, ForceMode.Acceleration);
     }
 
-    private enum JumpKind { Ground, Wall, Double }
+    private enum JumpKind { Ground, Wall, Double, Super }
 
-    private void PerformJump(Vector3 velocityImpulse, JumpKind kind, int wallDir)
+    private void PerformJump(Vector3 velocityImpulse, JumpKind kind, int wallDir, float superCharge01 = 0f)
     {
         jumpBufferTimer = 0f;
         coyoteTimer = 0f;
@@ -432,6 +490,12 @@ public class Karlson2DController : MonoBehaviour
             }
             vel.y = velocityImpulse.y;
         }
+        else if (kind == JumpKind.Super)
+        {
+            vel.x = velocityImpulse.x;
+            vel.y = velocityImpulse.y;
+            airJumpsRemaining = maxAirJumps;
+        }
         else
         {
             if (velocityImpulse.x != 0f) vel.x = velocityImpulse.x;
@@ -446,6 +510,8 @@ public class Karlson2DController : MonoBehaviour
                 animeJuice.OnWallJump(wallDir);
             else if (kind == JumpKind.Double)
                 animeJuice.OnDoubleJump(moveInput);
+            else if (kind == JumpKind.Super)
+                animeJuice.OnSuperJumpLaunch(superCharge01);
             else
                 animeJuice.OnJumpStretch();
         }
@@ -483,13 +549,50 @@ public class Karlson2DController : MonoBehaviour
 
     private void HandleKarlsonTimeScale()
     {
-        if (isCleaveTimeStopped) return;
+        if (GamePauseMenu.IsPaused) return;
+        if (isCleaveTimeStopped)
+        {
+            if (isIdleSlowMoActive)
+            {
+                isIdleSlowMoActive = false;
+                AnimeAudioManager.SetIdleSlowMoLoop(false);
+                if (postFX != null) postFX.SetIdleSlowMo(false);
+            }
+            return;
+        }
 
         float targetScale = 1f;
-        bool isGroundedIdle = isGrounded && !isSliding && Mathf.Abs(moveInput) < 0.05f && jumpBufferTimer <= 0f;
+        bool isGroundedIdle = isGrounded && !isSliding && !isChargingSuperJump
+            && Mathf.Abs(moveInput) < 0.05f && jumpBufferTimer <= 0f;
 
-        if (enableIdleSlowMo && isGroundedIdle)
+        bool wantsSlowMo = enableIdleSlowMo && isGroundedIdle;
+        if (wantsSlowMo)
+        {
+            idleSlowMoSettleTimer += Time.unscaledDeltaTime;
             targetScale = idleTimeScale;
+        }
+        else
+        {
+            idleSlowMoSettleTimer = 0f;
+        }
+
+        bool activeSlowMo = wantsSlowMo && idleSlowMoSettleTimer >= 0.06f;
+        if (activeSlowMo != isIdleSlowMoActive)
+        {
+            isIdleSlowMoActive = activeSlowMo;
+            if (activeSlowMo)
+            {
+                AnimeAudioManager.PlaySlowMoEnter();
+                AnimeAudioManager.SetIdleSlowMoLoop(true);
+            }
+            else
+            {
+                AnimeAudioManager.PlaySlowMoExit();
+                AnimeAudioManager.SetIdleSlowMoLoop(false);
+            }
+            if (postFX != null)
+                postFX.SetIdleSlowMo(activeSlowMo);
+        }
 
         Time.timeScale = Mathf.Lerp(Time.timeScale, targetScale, Time.unscaledDeltaTime * timeScaleLerpSpeed);
         Time.fixedDeltaTime = defaultFixedDeltaTime * Time.timeScale;

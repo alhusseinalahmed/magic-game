@@ -26,6 +26,7 @@ public class PlayerCombatHealth : MonoBehaviour
     private float invulnTimer;
     private float damageFlashAlpha;
     private Rigidbody rb;
+    private Karlson2DController controller;
     private SmoothCamera25D smoothCam;
     private PostFXJuiceController postFX;
     private Renderer[] visualRenderers;
@@ -41,6 +42,7 @@ public class PlayerCombatHealth : MonoBehaviour
     {
         CurrentHealth = maxHealth;
         rb = GetComponent<Rigidbody>();
+        controller = GetComponent<Karlson2DController>();
         if (Camera.main != null)
             smoothCam = Camera.main.GetComponent<SmoothCamera25D>();
         postFX = FindAnyObjectByType<PostFXJuiceController>();
@@ -61,6 +63,8 @@ public class PlayerCombatHealth : MonoBehaviour
 
         if (damageFlashAlpha > 0f)
             damageFlashAlpha = Mathf.MoveTowards(damageFlashAlpha, 0f, Time.unscaledDeltaTime * 2.4f);
+
+        if (GamePauseMenu.IsPaused) return;
 
         if (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
         {
@@ -256,6 +260,7 @@ public class PlayerCombatHealth : MonoBehaviour
 
     private void OnGUI()
     {
+        if (GamePauseMenu.IsPaused) return;
         EnsureGuiResources();
 
         // Subtle crimson screen-edge vignette pulse when hurt
@@ -356,9 +361,52 @@ public class PlayerCombatHealth : MonoBehaviour
             }
         }
 
+        // Super Charge Jump live gauge (bottom-center above spell hotbar) & Idle Slow-Mo indicator
+        if (controller != null)
+        {
+            if (controller.SuperJumpCharge > 0.05f)
+            {
+                float barW = 210f;
+                float barH = 12f;
+                float bx = (Screen.width - barW) * 0.5f;
+                float by = Screen.height - 116f;
+                float c01 = controller.SuperJumpCharge;
+                bool full = c01 >= 0.99f;
+
+                GUI.color = new Color(0.05f, 0.07f, 0.12f, 0.72f);
+                GUI.DrawTexture(new Rect(bx - 3f, by - 3f, barW + 6f, barH + 6f), whiteTex);
+
+                GUI.color = full ? new Color(1f, 0.88f, 0.28f, 1f) : Color.Lerp(new Color(0.28f, 0.86f, 1f, 1f), new Color(1f, 0.84f, 0.28f, 1f), c01);
+                GUI.DrawTexture(new Rect(bx, by, barW * c01, barH), whiteTex);
+                GUI.color = Color.white;
+
+                subStyle.alignment = TextAnchor.MiddleCenter;
+                subStyle.normal.textColor = full ? new Color(1f, 0.92f, 0.42f, 1f) : new Color(0.75f, 0.96f, 1f, 0.95f);
+                string lbl = full ? "SUPER JUMP MAX!  PRESS [SPACE]" : "CHARGING SUPER JUMP...";
+                GUI.Label(new Rect(bx - 40f, by - 24f, barW + 80f, 20f), lbl, subStyle);
+                subStyle.alignment = TextAnchor.MiddleLeft;
+            }
+            else if (controller.IsIdleSlowMoActive)
+            {
+                float pillW = 148f;
+                float px = (Screen.width - pillW) * 0.5f;
+                float py = 18f;
+                float pulse = 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 5.2f);
+
+                GUI.color = new Color(0.05f, 0.09f, 0.22f, 0.55f * pulse);
+                GUI.DrawTexture(new Rect(px, py, pillW, 24f), whiteTex);
+                GUI.color = Color.white;
+
+                subStyle.alignment = TextAnchor.MiddleCenter;
+                subStyle.normal.textColor = new Color(0.68f, 0.88f, 1f, 0.88f * pulse);
+                GUI.Label(new Rect(px, py + 1f, pillW, 22f), "⧗  SLOW-MO", subStyle);
+                subStyle.alignment = TextAnchor.MiddleLeft;
+            }
+        }
+
         // Subtle bottom-left combat controls reminder
-        string hint = "[1] Cleave   [2] Aard (Deflect & Shield-Break)   [S in Air] Ground-Slam   [G] Next Wave   [R] Respawn";
-        GUI.Label(new Rect(18f, Screen.height - 28f, Screen.width - 36f, 22f), hint, hintStyle);
+        string hint = "[1] Cleave   [2] Aard   [Hold S/C + Space] Super Jump   [S in Air] Slam   [G] Wave   [R] Respawn";
+        GUI.Label(new Rect(18f, Screen.height - 28f, Screen.width - 190f, 22f), hint, hintStyle);
     }
 
     private void OnDestroy()

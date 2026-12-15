@@ -94,6 +94,9 @@ public class AnimeCharacterJuice : MonoBehaviour
     private ParticleSystem slideSparks;
     private ParticleSystem wallSlideSparks;
     private ParticleSystem slamDiveWindFX;
+    private ParticleSystem superChargeParticles;
+    private bool isSuperChargingVFX;
+    private bool superChargePeakFlashed;
     private SkinnedMeshRenderer[] skinnedMeshes;
     private float afterimageTimer;
     private bool isSlidingVFX;
@@ -213,6 +216,53 @@ public class AnimeCharacterJuice : MonoBehaviour
         SetupSlideSparks();
         SetupWallSlideSparks();
         SetupSlamDiveWindFX();
+        SetupSuperChargeParticles();
+    }
+
+    private void SetupSuperChargeParticles()
+    {
+        GameObject obj = new GameObject("SuperJumpChargeVortex");
+        obj.transform.SetParent(transform.parent != null ? transform.parent : transform, false);
+        obj.transform.localPosition = new Vector3(0f, 0.2f, -0.1f);
+
+        superChargeParticles = obj.AddComponent<ParticleSystem>();
+        superChargeParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        var main = superChargeParticles.main;
+        main.playOnAwake = false;
+        main.loop = true;
+        main.useUnscaledTime = true;
+        main.simulationSpace = ParticleSystemSimulationSpace.Local;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.24f, 0.44f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 2.6f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.09f, 0.22f);
+        main.startColor = new ParticleSystem.MinMaxGradient(
+            new Color(0.45f, 0.96f, 1f, 1f),
+            new Color(1f, 0.84f, 0.28f, 0.95f)
+        );
+        main.maxParticles = 64;
+
+        var em = superChargeParticles.emission;
+        em.rateOverTime = 38f;
+
+        var sh = superChargeParticles.shape;
+        sh.shapeType = ParticleSystemShapeType.Circle;
+        sh.radius = 1.25f;
+        sh.radiusThickness = 0.35f;
+
+        var vel = superChargeParticles.velocityOverLifetime;
+        vel.enabled = true;
+        vel.space = ParticleSystemSimulationSpace.Local;
+        vel.radial = -2.8f;
+        vel.orbitalY = 6.2f;
+        vel.y = 2.4f;
+
+        var ren = superChargeParticles.GetComponent<ParticleSystemRenderer>();
+        ren.renderMode = ParticleSystemRenderMode.Stretch;
+        ren.velocityScale = 0.055f;
+        ren.lengthScale = 2.0f;
+        ren.sharedMaterial = AnimeVFXLibrary.SparkNeedleMat;
+        ren.sortingOrder = 25;
     }
 
     private void SetupHandTrail()
@@ -653,6 +703,155 @@ public class AnimeCharacterJuice : MonoBehaviour
         {
             if (slamming) slamDiveWindFX.Play();
             else slamDiveWindFX.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        }
+    }
+
+    public void SetSuperJumpCharge(bool charging, float charge01)
+    {
+        AnimeAudioManager.SetSuperJumpCharge(charging, charge01);
+
+        if (isSuperChargingVFX != charging)
+        {
+            isSuperChargingVFX = charging;
+            if (!charging) superChargePeakFlashed = false;
+
+            if (superChargeParticles != null)
+            {
+                if (charging) superChargeParticles.Play();
+                else superChargeParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            }
+        }
+
+        if (charging)
+        {
+            // Deep springy coil compression + escalating power tremor as charge approaches 100%
+            float jitter = charge01 > 0.7f ? Mathf.Sin(Time.unscaledTime * 55f) * 0.025f * charge01 : 0f;
+            scaleOffset = new Vector3(0.22f * charge01 + jitter, -0.24f * charge01, 0.22f * charge01 - jitter);
+
+            if (superChargeParticles != null)
+            {
+                var em = superChargeParticles.emission;
+                em.rateOverTime = Mathf.Lerp(22f, 75f, charge01);
+            }
+
+            if (charge01 >= 0.99f && !superChargePeakFlashed)
+            {
+                superChargePeakFlashed = true;
+                Vector3 footPos = transform.position + Vector3.up * 0.12f;
+                AnimeVFXLibrary.SpawnKineticRing(
+                    footPos,
+                    Quaternion.Euler(90f, 0f, 0f),
+                    new Color(1.6f, 3.8f, 5.5f, 1f),
+                    0.35f,
+                    3.2f,
+                    0.24f
+                );
+                AnimeVFXLibrary.SpawnFlashLight(footPos + Vector3.up * 0.5f, new Color(0.45f, 0.95f, 1f), 7f, 6.5f, 0.18f);
+            }
+        }
+    }
+
+    public void OnSuperJumpLaunch(float charge01)
+    {
+        SetSuperJumpCharge(false, 0f);
+        isFlipping = false;
+
+        float power = Mathf.Clamp(charge01, 0.35f, 1f);
+        // Dramatic rocket-launch stretch
+        scaleOffset = new Vector3(-0.28f * power, 0.44f * power, -0.28f * power);
+        scaleVelocity = Vector3.zero;
+
+        Vector3 launchPos = transform.position + Vector3.up * 0.1f;
+
+        // Strong anime camera shake + upward launch kick + Post-FX shockwave warp!
+        if (smoothCam != null)
+            smoothCam.TriggerSlashImpact(Vector3.up, Mathf.Lerp(0.42f, 0.74f, power));
+        if (postFX != null)
+            postFX.TriggerSuperJumpImpact(power);
+
+        AnimeAudioManager.PlaySuperJumpLaunch(power);
+
+        // Flatten grass & shake nearby trees from liftoff blast!
+        AnimeVFXLibrary.TriggerGrassWave(launchPos, 0.4f, Mathf.Lerp(9f, 17f, power), 0.52f, Mathf.Lerp(1.25f, 2.1f, power), 4.2f, 0f);
+        AnimeBloodFX.SpawnTreeLeafBurst(launchPos, Vector3.up, 10f, power);
+
+        // Dual sonic-boom ground rings + distortion flare + launch flash light
+        AnimeVFXLibrary.SpawnKineticRing(
+            launchPos,
+            Quaternion.Euler(90f, 0f, 0f),
+            new Color(4.5f, 4.8f, 2.4f, 1f),
+            0.5f,
+            5.6f * power,
+            0.34f
+        );
+        AnimeVFXLibrary.SpawnKineticRing(
+            launchPos + Vector3.up * 0.25f,
+            Quaternion.Euler(90f, 0f, 0f),
+            new Color(1.2f, 4.2f, 6.0f, 1f),
+            0.35f,
+            4.1f * power,
+            0.28f
+        );
+        AnimeVFXLibrary.SpawnImpactFlare(
+            launchPos + Vector3.up * 0.4f + Vector3.back * 0.4f,
+            new Color(5.5f, 6.2f, 7f, 1f),
+            new Color(0.45f, 3.2f, 6.5f, 1f),
+            3.6f * power,
+            0.28f,
+            withDistortionRing: true
+        );
+        AnimeVFXLibrary.SpawnFlashLight(launchPos + Vector3.up * 0.7f + Vector3.back * 0.7f, new Color(0.55f, 0.92f, 1f), 13f * power, 12f, 0.3f);
+
+        SpawnSuperJumpUpdraftFX(launchPos, power);
+        StartCoroutine(SuperJumpAfterimageBurstRoutine());
+    }
+
+    private void SpawnSuperJumpUpdraftFX(Vector3 origin, float power)
+    {
+        GameObject fx = new GameObject("SuperJumpUpdraft");
+        fx.transform.position = origin + Vector3.back * 0.2f;
+
+        ParticleSystem ps = fx.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        var main = ps.main;
+        main.playOnAwake = false;
+        main.loop = false;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.56f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(9f * power, 22f * power);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.28f);
+        main.startColor = new ParticleSystem.MinMaxGradient(
+            new Color(1f, 0.98f, 0.85f, 1f),
+            new Color(0.35f, 0.92f, 1f, 1f)
+        );
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+        var em = ps.emission;
+        em.enabled = false;
+
+        var sh = ps.shape;
+        sh.shapeType = ParticleSystemShapeType.Cone;
+        sh.angle = 36f;
+        sh.radius = 0.55f;
+        fx.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+
+        var ren = ps.GetComponent<ParticleSystemRenderer>();
+        ren.renderMode = ParticleSystemRenderMode.Stretch;
+        ren.velocityScale = 0.08f;
+        ren.lengthScale = 3.0f;
+        ren.sharedMaterial = AnimeVFXLibrary.SparkNeedleMat;
+        ren.sortingOrder = 26;
+
+        ps.Emit(Mathf.RoundToInt(38 * power));
+        Destroy(fx, 1.0f);
+    }
+
+    private System.Collections.IEnumerator SuperJumpAfterimageBurstRoutine()
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            SpawnAfterimageGhost(new Color(0.45f, 2.8f, 4.8f, 1f));
+            yield return new WaitForSecondsRealtime(0.055f);
         }
     }
 

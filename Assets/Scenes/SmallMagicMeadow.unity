@@ -1834,6 +1834,10 @@ MonoBehaviour:
   freshCutEmission: {r: 3.5, g: 2.2, b: 0.6, a: 1}
   cooledEmberEmission: {r: 1.4, g: 0.25, b: 0.02, a: 1}
   seamCoolDuration: 1.4
+  burnAwayAfterSlice: 1
+  enemyBurnDelay: 1.35
+  propBurnDelay: 2.25
+  burnDuration: 1.05
 --- !u!64 &143231320
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -4275,6 +4279,10 @@ MonoBehaviour:
   freshCutEmission: {r: 3.5, g: 2.2, b: 0.6, a: 1}
   cooledEmberEmission: {r: 1.4, g: 0.25, b: 0.02, a: 1}
   seamCoolDuration: 1.4
+  burnAwayAfterSlice: 1
+  enemyBurnDelay: 1.35
+  propBurnDelay: 2.25
+  burnDuration: 1.05
 --- !u!64 &426988616
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -4410,6 +4418,10 @@ MonoBehaviour:
   freshCutEmission: {r: 3.5, g: 2.2, b: 0.6, a: 1}
   cooledEmberEmission: {r: 1.4, g: 0.25, b: 0.02, a: 1}
   seamCoolDuration: 1.4
+  burnAwayAfterSlice: 1
+  enemyBurnDelay: 1.35
+  propBurnDelay: 2.25
+  burnDuration: 1.05
 --- !u!64 &428445570
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -5352,7 +5364,7 @@ MonoBehaviour:
   slamMaxSpeed: 44
   slamShockwaveRadius: 6
   slamShockwaveImpulse: 16
-  enableIdleSlowMo: 0
+  enableIdleSlowMo: 1
   idleTimeScale: 0.25
   timeScaleLerpSpeed: 12
   groundLayer:
@@ -7500,6 +7512,10 @@ MonoBehaviour:
   freshCutEmission: {r: 3.5, g: 2.2, b: 0.6, a: 1}
   cooledEmberEmission: {r: 1.4, g: 0.25, b: 0.02, a: 1}
   seamCoolDuration: 1.4
+  burnAwayAfterSlice: 1
+  enemyBurnDelay: 1.35
+  propBurnDelay: 2.25
+  burnDuration: 1.05
 --- !u!64 &756771936
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -7823,6 +7839,10 @@ MonoBehaviour:
   freshCutEmission: {r: 3.5, g: 2.2, b: 0.6, a: 1}
   cooledEmberEmission: {r: 1.4, g: 0.25, b: 0.02, a: 1}
   seamCoolDuration: 1.4
+  burnAwayAfterSlice: 1
+  enemyBurnDelay: 1.35
+  propBurnDelay: 2.25
+  burnDuration: 1.05
 --- !u!64 &776013664
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -8498,6 +8518,10 @@ MonoBehaviour:
   freshCutEmission: {r: 3.5, g: 2.2, b: 0.6, a: 1}
   cooledEmberEmission: {r: 1.4, g: 0.25, b: 0.02, a: 1}
   seamCoolDuration: 1.4
+  burnAwayAfterSlice: 1
+  enemyBurnDelay: 1.35
+  propBurnDelay: 2.25
+  burnDuration: 1.05
 --- !u!64 &869334728
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -8993,6 +9017,10 @@ MonoBehaviour:
   freshCutEmission: {r: 3.5, g: 2.2, b: 0.6, a: 1}
   cooledEmberEmission: {r: 1.4, g: 0.25, b: 0.02, a: 1}
   seamCoolDuration: 1.4
+  burnAwayAfterSlice: 1
+  enemyBurnDelay: 1.35
+  propBurnDelay: 2.25
+  burnDuration: 1.05
 --- !u!64 &886014407
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -11074,6 +11102,10 @@ MonoBehaviour:
   freshCutEmission: {r: 3.5, g: 2.2, b: 0.6, a: 1}
   cooledEmberEmission: {r: 1.4, g: 0.25, b: 0.02, a: 1}
   seamCoolDuration: 1.4
+  burnAwayAfterSlice: 1
+  enemyBurnDelay: 1.35
+  propBurnDelay: 2.25
+  burnDuration: 1.05
 --- !u!64 &1034935331
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -11616,6 +11648,10 @@ MonoBehaviour:
   freshCutEmission: {r: 3.5, g: 2.2, b: 0.6, a: 1}
   cooledEmberEmission: {r: 1.4, g: 0.25, b: 0.02, a: 1}
   seamCoolDuration: 1.4
+  burnAwayAfterSlice: 1
+  enemyBurnDelay: 1.35
+  propBurnDelay: 2.25
+  burnDuration: 1.05
 --- !u!64 &1076024212
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -11931,6 +11967,10 @@ MonoBehaviour:
   freshCutEmission: {r: 3.5, g: 2.2, b: 0.6, a: 1}
   cooledEmberEmission: {r: 1.4, g: 0.25, b: 0.02, a: 1}
   seamCoolDuration: 1.4
+  burnAwayAfterSlice: 1
+  enemyBurnDelay: 1.35
+  propBurnDelay: 2.25
+  burnDuration: 1.05
 --- !u!64 &1111853324
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -15934,6 +15974,10 @@ MonoBehaviour:
   freshCutEmission: {r: 3.5, g: 2.2, b: 0.6, a: 1}
   cooledEmberEmission: {r: 1.4, g: 0.25, b: 0.02, a: 1}
   seamCoolDuration: 1.4
+  burnAwayAfterSlice: 1
+  enemyBurnDelay: 1.35
+  propBurnDelay: 2.25
+  burnDuration: 1.05
 --- !u!64 &1571686379
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -18919,6 +18963,10 @@ MonoBehaviour:
   freshCutEmission: {r: 3.5, g: 2.2, b: 0.6, a: 1}
   cooledEmberEmission: {r: 1.4, g: 0.25, b: 0.02, a: 1}
   seamCoolDuration: 1.4
+  burnAwayAfterSlice: 1
+  enemyBurnDelay: 1.35
+  propBurnDelay: 2.25
+  burnDuration: 1.05
 --- !u!64 &1860903563
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -19054,6 +19102,10 @@ MonoBehaviour:
   freshCutEmission: {r: 3.5, g: 2.2, b: 0.6, a: 1}
   cooledEmberEmission: {r: 1.4, g: 0.25, b: 0.02, a: 1}
   seamCoolDuration: 1.4
+  burnAwayAfterSlice: 1
+  enemyBurnDelay: 1.35
+  propBurnDelay: 2.25
+  burnDuration: 1.05
 --- !u!64 &1892181292
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -21062,6 +21114,10 @@ MonoBehaviour:
   freshCutEmission: {r: 3.5, g: 2.2, b: 0.6, a: 1}
   cooledEmberEmission: {r: 1.4, g: 0.25, b: 0.02, a: 1}
   seamCoolDuration: 1.4
+  burnAwayAfterSlice: 1
+  enemyBurnDelay: 1.35
+  propBurnDelay: 2.25
+  burnDuration: 1.05
 --- !u!64 &2068908551
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -21197,6 +21253,10 @@ MonoBehaviour:
   freshCutEmission: {r: 3.5, g: 2.2, b: 0.6, a: 1}
   cooledEmberEmission: {r: 1.4, g: 0.25, b: 0.02, a: 1}
   seamCoolDuration: 1.4
+  burnAwayAfterSlice: 1
+  enemyBurnDelay: 1.35
+  propBurnDelay: 2.25
+  burnDuration: 1.05
 --- !u!64 &2071170103
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -21602,6 +21662,10 @@ MonoBehaviour:
   freshCutEmission: {r: 3.5, g: 2.2, b: 0.6, a: 1}
   cooledEmberEmission: {r: 1.4, g: 0.25, b: 0.02, a: 1}
   seamCoolDuration: 1.4
+  burnAwayAfterSlice: 1
+  enemyBurnDelay: 1.35
+  propBurnDelay: 2.25
+  burnDuration: 1.05
 --- !u!64 &2114348448
 MeshCollider:
   m_ObjectHideFlags: 0

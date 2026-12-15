@@ -22,6 +22,13 @@ public class PostFXJuiceController : MonoBehaviour
     public Color cleaveAimTint = new Color(0.80f, 0.89f, 1f, 1f);
     public float stateTransitionSpeed = 12f;
 
+    [Header("Karlson Idle Slow-Mo Vignette & Look")]
+    public float idleSlowMoVignette = 0.50f;
+    public float idleSlowMoSaturation = -30f;
+    public float idleSlowMoChromatic = 0.14f;
+    public Color idleSlowMoTint = new Color(0.83f, 0.90f, 1.0f, 1f);
+    public Color idleSlowMoVignetteColor = new Color(0.05f, 0.09f, 0.22f, 1f);
+
     [Header("Spell Impact Flash, Tint & Anime Snap")]
     public float sliceExposureSpike = 0.48f;
     public float sliceChromaticSpike = 0.68f;
@@ -45,6 +52,8 @@ public class PostFXJuiceController : MonoBehaviour
 
     private bool isCleaveAiming;
     private float currentAimWeight;
+    private bool isIdleSlowMo;
+    private float currentIdleSlowMoWeight;
     private float impactPulse;
     private Color activeImpactTint = Color.white;
     private float impactLensSign = 1f;
@@ -122,9 +131,12 @@ public class PostFXJuiceController : MonoBehaviour
     {
         float dt = Time.unscaledDeltaTime;
 
-        // Smoothly blend time-stop desaturation & vignette
+        // Smoothly blend time-stop & idle slow-mo desaturation & vignette
         float targetAimWeight = isCleaveAiming ? 1f : 0f;
         currentAimWeight = Mathf.Lerp(currentAimWeight, targetAimWeight, dt * stateTransitionSpeed);
+
+        float targetIdleWeight = (isIdleSlowMo && !isCleaveAiming) ? 1f : 0f;
+        currentIdleSlowMoWeight = Mathf.Lerp(currentIdleSlowMoWeight, targetIdleWeight, dt * 9f);
 
         // Decay slice impact pulse, anime contrast snap & kill impact frame
         impactPulse = Mathf.MoveTowards(impactPulse, 0f, dt * impactDecaySpeed);
@@ -144,9 +156,12 @@ public class PostFXJuiceController : MonoBehaviour
         if (colorAdjustments != null)
         {
             colorAdjustments.contrast.Override(baseContrast + animeImpactContrastSnap * snapWeight + 58f * killFrameWeight);
-            float baseSat = Mathf.Lerp(0f, cleaveAimSaturation, currentAimWeight) + (14f * impactPulse);
+            float slowSat = Mathf.Lerp(0f, idleSlowMoSaturation, currentIdleSlowMoWeight);
+            float aimSat = Mathf.Lerp(slowSat, cleaveAimSaturation, currentAimWeight);
+            float baseSat = aimSat + (14f * impactPulse);
             colorAdjustments.saturation.Override(Mathf.Lerp(baseSat, -68f, killFrameWeight * 0.85f));
-            Color aimColor = Color.Lerp(Color.white, cleaveAimTint, currentAimWeight);
+            Color idleColor = Color.Lerp(Color.white, idleSlowMoTint, currentIdleSlowMoWeight);
+            Color aimColor = Color.Lerp(idleColor, cleaveAimTint, currentAimWeight);
             Color tint = Color.Lerp(aimColor, activeImpactTint, impactPulse * 0.75f);
             tint = Color.Lerp(tint, new Color(1f, 0.92f, 0.82f, 1f), killFrameWeight * 0.7f);
             colorAdjustments.colorFilter.Override(tint);
@@ -155,15 +170,19 @@ public class PostFXJuiceController : MonoBehaviour
 
         if (vignette != null)
         {
-            vignette.intensity.Override(Mathf.Lerp(baseVignetteIntensity, cleaveAimVignette, currentAimWeight) + 0.08f * impactPulse);
+            float idleVig = Mathf.Lerp(baseVignetteIntensity, idleSlowMoVignette, currentIdleSlowMoWeight);
+            float targetVig = Mathf.Lerp(idleVig, cleaveAimVignette, currentAimWeight);
+            vignette.intensity.Override(targetVig + 0.08f * impactPulse);
+            vignette.color.Override(Color.Lerp(Color.black, idleSlowMoVignetteColor, currentIdleSlowMoWeight * 0.85f));
         }
 
         if (chromaticAberration != null)
         {
             float baseSpeedCA = maxSpeedChromatic * speedRatio;
+            float idleCA = idleSlowMoChromatic * currentIdleSlowMoWeight;
             float aimCA = cleaveAimChromatic * currentAimWeight;
             float impactCA = sliceChromaticSpike * impactPulse;
-            chromaticAberration.intensity.Override(Mathf.Clamp01(Mathf.Max(baseSpeedCA, aimCA) + impactCA));
+            chromaticAberration.intensity.Override(Mathf.Clamp01(Mathf.Max(Mathf.Max(baseSpeedCA, idleCA), aimCA) + impactCA));
         }
 
         if (lensDistortion != null)
@@ -181,6 +200,20 @@ public class PostFXJuiceController : MonoBehaviour
     public void SetCleaveAiming(bool aiming)
     {
         isCleaveAiming = aiming;
+    }
+
+    public void SetIdleSlowMo(bool active)
+    {
+        isIdleSlowMo = active;
+    }
+
+    public void TriggerSuperJumpImpact(float charge01 = 1f)
+    {
+        float power = Mathf.Lerp(0.55f, 1.05f, Mathf.Clamp01(charge01));
+        impactPulse = Mathf.Clamp01(impactPulse + power * 0.9f);
+        activeImpactTint = new Color(0.85f, 0.96f, 1f, 1f);
+        impactLensSign = -1.1f; // Outward skyward launch shockwave warp!
+        animeSnapTimer = animeImpactSnapDuration * 0.95f * power;
     }
 
     public void TriggerSliceImpact(float intensity = 1f)

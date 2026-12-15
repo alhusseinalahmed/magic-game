@@ -27,15 +27,14 @@ public class SpellManager : MonoBehaviour
 
     private void Update()
     {
+        if (GamePauseMenu.IsPaused) return;
+
         Keyboard kb = Keyboard.current;
         Mouse mouse = Mouse.current;
 
         if (kb != null)
         {
             HandleNumberKeys(kb);
-
-            if (kb.escapeKey.wasPressedThisFrame && ActiveSpell != null)
-                ActiveSpell.OnSpellCancelled();
         }
 
         if (mouse != null && ActiveSpell != null)
@@ -83,7 +82,7 @@ public class SpellManager : MonoBehaviour
 
     private void OnGUI()
     {
-        if (!showHotbarHUD) return;
+        if (!showHotbarHUD || GamePauseMenu.IsPaused) return;
 
         if (whiteTex == null)
         {
