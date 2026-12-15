@@ -1,0 +1,127 @@
+Shader "MagicGame/SunnyMeadowSkybox"
+{
+    Properties
+    {
+        _ZenithColor ("Sky Zenith (Cerulean)", Color) = (0.36, 0.58, 0.88, 1.0)
+        _MidSkyColor ("Mid Sky (Airy Pastel Blue)", Color) = (0.62, 0.78, 0.96, 1.0)
+        _HorizonColor ("Horizon (Misty Blue-White)", Color) = (0.86, 0.92, 0.98, 1.0)
+        _GroundColor ("Below Horizon Meadow Mist", Color) = (0.62, 0.76, 0.84, 1.0)
+        [HDR] _SunColor ("Warm Daylight Sun", Color) = (2.4, 2.25, 1.85, 1.0)
+        _SunDirection ("Sun Direction", Vector) = (-0.42, 0.58, 0.70, 0.0)
+        _CloudColor ("Cloud White", Color) = (1.0, 0.99, 0.97, 1.0)
+        _CloudShadow ("Cloud Soft Blue Shadow", Color) = (0.76, 0.84, 0.94, 1.0)
+        _CloudCoverage ("Cloud Coverage", Range(0.0, 1.0)) = 0.42
+        _CloudSpeed ("Cloud Drift Speed", Float) = 0.008
+    }
+
+    SubShader
+    {
+        Tags
+        {
+            "RenderPipeline" = "UniversalPipeline"
+            "Queue" = "Background"
+            "RenderType" = "Background"
+            "PreviewType" = "Skybox"
+        }
+
+        Cull Off
+        ZWrite Off
+
+        Pass
+        {
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            float _MagicUnscaledTime;
+
+            CBUFFER_START(UnityPerMaterial)
+                half4 _ZenithColor;
+                half4 _MidSkyColor;
+                half4 _HorizonColor;
+                half4 _GroundColor;
+                half4 _SunColor;
+                float4 _SunDirection;
+                half4 _CloudColor;
+                half4 _CloudShadow;
+                float _CloudCoverage;
+                float _CloudSpeed;
+            CBUFFER_END
+
+            struct Attributes { float4 positionOS : POSITION; };
+            struct Varyings { float4 positionHCS : SV_POSITION; float3 dirWS : TEXCOORD0; };
+
+            float Hash21(float2 p)
+            {
+                p = frac(p * float2(127.1, 311.7));
+                p += dot(p, p + 41.23);
+                return frac(p.x * p.y);
+            }
+
+            float ValueNoise(float2 p)
+            {
+                float2 i = floor(p);
+                float2 f = frac(p);
+                f = f * f * (3.0 - 2.0 * f);
+                return lerp(
+                    lerp(Hash21(i), Hash21(i + float2(1, 0)), f.x),
+                    lerp(Hash21(i + float2(0, 1)), Hash21(i + float2(1, 1)), f.x),
+                    f.y);
+            }
+
+            float CloudFbm(float2 p)
+            {
+                float v = 0.0;
+                float a = 0.55;
+                for (int k = 0; k < 4; k++)
+                {
+                    v += a * ValueNoise(p);
+                    p = p * 2.05 + float2(11.3, 7.7);
+                    a *= 0.48;
+                }
+                return v;
+            }
+
+            Varyings vert(Attributes IN)
+            {
+                Varyings OUT;
+                OUT.positionHCS = TransformObjectToHClip(IN.positionOS.xyz);
+                OUT.dirWS = IN.positionOS.xyz;
+                return OUT;
+            }
+
+            half4 frag(Varyings IN) : SV_Target
+            {
+                float t = (_MagicUnscaledTime > 0.0001) ? _MagicUnscaledTime : _Time.y;
+                float3 dir = normalize(IN.dirWS);
+                float3 sunDir = normalize(_SunDirection.xyz);
+                float y = dir.y;
+
+                half3 sky = lerp(_HorizonColor.rgb, _MidSkyColor.rgb, smoothstep(0.0, 0.35, saturate(y)));
+                sky = lerp(sky, _ZenithColor.rgb, smoothstep(0.28, 0.85, saturate(y)));
+                sky = lerp(_GroundColor.rgb, sky, smoothstep(-0.15, 0.04, y));
+
+                float sunDot = saturate(dot(dir, sunDir));
+                sky += _SunColor.rgb * (pow(sunDot, 7.0) * 0.16 + pow(sunDot, 48.0) * 0.45);
+                float disc = smoothstep(0.9975, 0.9988, sunDot);
+                sky += _SunColor.rgb * disc * 1.4;
+
+                if (y > 0.03)
+                {
+                    float2 cUV = dir.xz / (y + 0.28) * 1.25 + float2(t * _CloudSpeed, t * _CloudSpeed * 0.3);
+                    float c1 = CloudFbm(cUV);
+                    float c2 = CloudFbm(cUV * 1.3 + float2(0.15, -0.1));
+                    float thr = 1.0 - _CloudCoverage;
+                    float mask = smoothstep(thr, thr + 0.18, c1) * smoothstep(0.03, 0.18, y) * smoothstep(0.95, 0.5, y);
+                    half3 cCol = lerp(_CloudShadow.rgb, _CloudColor.rgb, smoothstep(0.25, 0.8, saturate((c1 - c2) * 3.0 + 0.55)));
+                    sky = lerp(sky, cCol, mask * 0.85);
+                }
+
+                return half4(sky, 1.0);
+            }
+            ENDHLSL
+        }
+    }
+}

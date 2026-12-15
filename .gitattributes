@@ -1,0 +1,31 @@
+# Normalize line endings for text source and Unity YAML assets
+* text=auto
+
+*.cs text diff=csharp
+*.shader text
+*.hlsl text
+*.cginc text
+*.md text
+*.json text
+*.txt text
+
+# Unity YAML serialized files
+*.unity text
+*.prefab text
+*.mat text
+*.controller text
+*.anim text
+*.asset text
+*.meta text
+
+# Binary assets (ready for Git LFS if enabled)
+*.fbx binary
+*.obj binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.tga binary
+*.psd binary
+*.wav binary
+*.mp3 binary
+*.ogg binary

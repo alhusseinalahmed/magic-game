@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Mat_SpadeDuskSkybox
+  m_Shader: {fileID: 4800000, guid: d9007885fd2a9f44ab94a67be97a3bb2, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _CloudCoverage: 0.54
+    - _CloudSpeed: 0.012
+    - _StarIntensity: 1.15
+    - _SunSize: 0.075
+    m_Colors:
+    - _CloudLitColor: {r: 1, g: 0.65, b: 0.45, a: 1}
+    - _CloudShadowColor: {r: 0.24, g: 0.15, b: 0.34, a: 1}
+    - _GroundColor: {r: 0.11, g: 0.11, b: 0.22, a: 1}
+    - _HorizonColor: {r: 0.95, g: 0.44, b: 0.28, a: 1}
+    - _MidSkyColor: {r: 0.36, g: 0.18, b: 0.38, a: 1}
+    - _SunColor: {r: 3.6, g: 1.7, b: 0.85, a: 1}
+    - _SunDirection: {r: -0.49133256, g: 0.3746066, b: -0.7862965, a: 0}
+    - _ZenithColor: {r: 0.06, g: 0.08, b: 0.22, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
