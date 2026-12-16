@@ -30,6 +30,7 @@ public class EnemyBaseAI : MonoBehaviour
     public LayerMask groundMask = 1 << 7; // Ground layer
 
     [Header("Combat Tuning")]
+    public int maxHealth = 3;
     public float attackRange = 3.8f;
     public float attackCooldown = 1.35f;
     public float windupDuration = 0.38f;
@@ -42,6 +43,7 @@ public class EnemyBaseAI : MonoBehaviour
     public GameObject shieldDomeObject;
     public float shieldBreakStunDuration = 3.6f;
 
+    public int CurrentHealth { get; private set; }
     public bool IsDead { get; private set; }
     public bool IsStunned => stunTimer > 0f;
 
@@ -100,6 +102,12 @@ public class EnemyBaseAI : MonoBehaviour
 
         if (archetype == EnemyArchetype.ShieldedHeavy)
             hasShield = true;
+
+        // Archetype default HP for fun 2-3 hit sword combos (Cleave remains 1-slice instant kill!)
+        if (archetype == EnemyArchetype.Caster) maxHealth = 2;
+        else if (archetype == EnemyArchetype.ShieldedHeavy) maxHealth = 4;
+        else maxHealth = 3;
+        CurrentHealth = maxHealth;
 
         if (sliceable != null)
         {
@@ -624,6 +632,68 @@ public class EnemyBaseAI : MonoBehaviour
 
         // Deflected bolt obliterates unshielded enemies (and even shatters + kills Heavies with anime flair!)
         KillWithoutSlice("DEFLECT KILL!", new Color(0.3f, 0.96f, 1f));
+    }
+
+    /// <summary>
+    /// Handles LMB Katana & Greatsword strikes: stagger, juggle launch, shield-clang or heavy shield-break, and combo finishers!
+    /// </summary>
+    public bool TakeMeleeHit(int damage, Vector3 hitDir, float knockback, float launchUp, bool canBreakShield, bool isHeavyFinisher, bool isGreatsword)
+    {
+        if (IsDead) return false;
+
+        Vector3 center = GetAimTargetPosition();
+
+        if (hasShield)
+        {
+            if (canBreakShield)
+            {
+                BreakShield(hitDir * knockback + Vector3.up * launchUp);
+            }
+            else
+            {
+                OnCleaveBlockedByShield(center);
+                if (rb != null)
+                    rb.AddForce(new Vector3(hitDir.x * 4.5f, 1.5f, 0f), ForceMode.Impulse);
+                return false;
+            }
+        }
+
+        CurrentHealth = Mathf.Max(0, CurrentHealth - Mathf.Max(1, damage));
+
+        // Interrupt enemy wind-up/attack and pop them cleanly for aerial juggles!
+        EnterStun(isHeavyFinisher ? 1.45f : 0.72f);
+        launchedTimer = isHeavyFinisher ? 1.25f : 0.45f;
+
+        if (rb != null)
+        {
+            rb.useGravity = true;
+            float upVel = Mathf.Max(launchUp, !IsGroundedNow() ? 6.2f : 0f);
+            rb.linearVelocity = new Vector3(hitDir.x * knockback, upVel, 0f);
+        }
+
+        // Squash-recoil punch + crimson anime spray + fiery sword sparks
+        transform.localScale = new Vector3(baseLocalScale.x * 1.22f, baseLocalScale.y * 0.82f, baseLocalScale.z * 1.22f);
+        AnimeBloodFX.SpawnBloodBurst(center, hitDir, isHeavyFinisher ? 1.15f : 0.72f);
+        SpawnCombatSparks(center, isGreatsword ? new Color(1f, 0.3f, 0.85f) : new Color(1f, 0.52f, 0.18f), isHeavyFinisher ? 26 : 16);
+        AnimeVFXLibrary.SpawnImpactFlare(
+            center + Vector3.back * 0.45f,
+            new Color(6f, 5.5f, 4.5f, 1f),
+            isGreatsword ? new Color(6f, 0.7f, 2.8f, 1f) : new Color(6f, 1.1f, 0.25f, 1f),
+            isHeavyFinisher ? 3.0f : 1.95f,
+            0.2f,
+            withDistortionRing: isHeavyFinisher
+        );
+
+        if (CurrentHealth <= 0)
+        {
+            bool aerial = !IsGroundedNow();
+            string label = aerial ? "AIR JUGGLE KILL!"
+                : (isGreatsword ? "GREATSWORD CRUSH!" : "KATANA FINISH!");
+            Color col = isGreatsword ? new Color(1f, 0.35f, 0.85f) : new Color(1f, 0.42f, 0.22f);
+            KillWithoutSlice(label, col);
+        }
+
+        return true;
     }
 
     private void EnterStun(float duration)

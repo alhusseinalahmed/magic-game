@@ -1990,6 +1990,33 @@ public class AnimeCharacterJuice : MonoBehaviour
         TriggerCleaveSlash(aimWorldPos, aimWorldPos + Vector3.down);
     }
 
+    public void TriggerProceduralSwordSwipe(int comboStep, float facingSign, bool isGreatsword)
+    {
+        Vector3 shoulder = transform.position + Vector3.up * 1.35f;
+        float reach = isGreatsword ? 2.4f : 1.9f;
+        Vector3 startPt, endPt;
+
+        if (comboStep == 0)
+        {
+            startPt = shoulder + new Vector3(facingSign * 0.45f, 1.05f, 0f);
+            endPt = shoulder + new Vector3(facingSign * reach, -0.75f, 0f);
+        }
+        else if (comboStep == 1)
+        {
+            startPt = shoulder + new Vector3(facingSign * 0.55f, -0.85f, 0f);
+            endPt = shoulder + new Vector3(facingSign * reach, 1.15f, 0f);
+        }
+        else
+        {
+            startPt = shoulder + new Vector3(-facingSign * 0.35f, 1.45f, 0f);
+            endPt = shoulder + new Vector3(facingSign * (reach * 1.15f), -0.95f, 0f);
+        }
+
+        TriggerCleaveSlash(startPt, endPt);
+        if (isGreatsword)
+            scaleOffset = new Vector3(0.16f, -0.14f, 0.16f);
+    }
+
     public void TriggerCleaveSlash(Vector3 cutStartWorld, Vector3 cutEndWorld)
     {
         cleaveStartWorld = cutStartWorld;

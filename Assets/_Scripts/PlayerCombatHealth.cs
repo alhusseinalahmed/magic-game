@@ -27,6 +27,7 @@ public class PlayerCombatHealth : MonoBehaviour
     private float damageFlashAlpha;
     private Rigidbody rb;
     private Karlson2DController controller;
+    private SwordCombatController swordController;
     private SmoothCamera25D smoothCam;
     private PostFXJuiceController postFX;
     private Renderer[] visualRenderers;
@@ -43,6 +44,7 @@ public class PlayerCombatHealth : MonoBehaviour
         CurrentHealth = maxHealth;
         rb = GetComponent<Rigidbody>();
         controller = GetComponent<Karlson2DController>();
+        swordController = GetComponent<SwordCombatController>();
         if (Camera.main != null)
             smoothCam = Camera.main.GetComponent<SmoothCamera25D>();
         postFX = FindAnyObjectByType<PostFXJuiceController>();
@@ -320,6 +322,18 @@ public class PlayerCombatHealth : MonoBehaviour
                 : new Color(0.84f, 0.92f, 1f, 0.88f);
             GUI.Label(new Rect(padX, padY + 43f, 260f, 20f), statsLine, subStyle);
 
+            if (swordController != null)
+            {
+                bool isHeavy = swordController.ActiveSword == SwordType.Greatsword;
+                GUI.color = new Color(0.05f, 0.06f, 0.10f, 0.62f);
+                GUI.DrawTexture(new Rect(padX - 8f, padY + 74f, 250f, 26f), whiteTex);
+                GUI.color = isHeavy ? new Color(0.95f, 0.32f, 1f, 0.95f) : new Color(1f, 0.42f, 0.20f, 0.95f);
+                GUI.DrawTexture(new Rect(padX - 8f, padY + 74f, 4f, 26f), whiteTex);
+                GUI.color = Color.white;
+                subStyle.normal.textColor = isHeavy ? new Color(0.98f, 0.62f, 1f, 1f) : new Color(1f, 0.72f, 0.45f, 1f);
+                GUI.Label(new Rect(padX + 2f, padY + 76f, 240f, 22f), $"[LMB] {swordController.ActiveSwordDisplayName}   [E] Swap", subStyle);
+            }
+
             // Center-top anime combat style callout banner
             if (arena.HasActiveBanner)
             {
@@ -433,7 +447,7 @@ public class PlayerCombatHealth : MonoBehaviour
         }
 
         // Subtle bottom-left combat controls reminder
-        string hint = "[1/2] Cleave/Aard   [Q] Toggle Flight & Infinite Hover + [Shift] Boost   [Hold S/C + Space] Super Jump   [S (Air)] Slam   [G] Wave";
+        string hint = "[LMB] Sword Combo & Parry   [E] Swap Katana/Greatsword   [RMB] Cleave/Aard   [Q] Flight   [Hold S/C + Space] Super Jump   [G] Wave";
         GUI.Label(new Rect(18f, Screen.height - 28f, Screen.width - 190f, 22f), hint, hintStyle);
     }
 

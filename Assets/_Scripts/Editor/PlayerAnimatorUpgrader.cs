@@ -41,6 +41,9 @@ public static class PlayerAnimatorUpgrader
         EnsureParam(ctrl, "HitTrigger", AnimatorControllerParameterType.Trigger);
         EnsureParam(ctrl, "HardLandTrigger", AnimatorControllerParameterType.Trigger);
         EnsureParam(ctrl, "DeathTrigger", AnimatorControllerParameterType.Trigger);
+        EnsureParam(ctrl, "SwordSlashTrigger", AnimatorControllerParameterType.Trigger);
+        EnsureParam(ctrl, "SwordComboIndex", AnimatorControllerParameterType.Int);
+        EnsureParam(ctrl, "IsGreatsword", AnimatorControllerParameterType.Bool);
 
         // 2. Discover & configure any Mixamo FBX clips in Assets/_Animations/
         string[] fbxFiles = Directory.Exists(AnimDir)
@@ -55,6 +58,9 @@ public static class PlayerAnimatorUpgrader
         AnimationClip clipFlying = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, "flying", "flight");
         AnimationClip clipHit = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "hit reaction", "stomach hit", "reaction");
         AnimationClip clipDeath = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "death", "dying");
+        AnimationClip clipSword1 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "inward slash", "sword and shield slash", "melee attack horizontal");
+        AnimationClip clipSword2 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "outward slash", "backhand", "slash 2");
+        AnimationClip clipSword3 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "great sword slash", "greatsword slash", "downward", "jump attack");
 
         AnimatorStateMachine sm = ctrl.layers[0].stateMachine;
         AnimatorState idleState = FindStateExact(sm, "Idle") ?? FindStateByKeywords(sm, "idle");
@@ -288,6 +294,57 @@ public static class PlayerAnimatorUpgrader
         AnimatorState flightRef = FindStateExact(sm, "Anime Flight");
         if (flightRef != null)
             EnsureAnyStateTransition(sm, flightRef, 0.12f, (AnimatorConditionMode.If, "IsFlying", 0f));
+
+        // 10. Wire Upper-Body Mixamo Sword Combo Layer (Layer 1 with Upperbody.mask) so you can slash while running, jumping, or flying!
+        if (clipSword1 != null || clipSword2 != null || clipSword3 != null)
+        {
+            AnimationClip c1 = clipSword1 ?? clipSword2 ?? clipSword3;
+            AnimationClip c2 = clipSword2 ?? clipSword3 ?? c1;
+            AnimationClip c3 = clipSword3 ?? clipSword1 ?? c2;
+
+            if (ctrl.layers.Length > 1)
+            {
+                AnimatorStateMachine upperSm = ctrl.layers[1].stateMachine;
+                AnimatorState emptyUpper = FindStateExact(upperSm, "Empty") ?? FindStateExact(upperSm, "New State") ?? upperSm.defaultState;
+                if (emptyUpper == null)
+                {
+                    emptyUpper = upperSm.AddState("Empty", new Vector3(240f, 120f, 0f));
+                    upperSm.defaultState = emptyUpper;
+                }
+
+                AnimatorState s1 = GetOrCreateState(upperSm, "Sword Slash 1", c1, new Vector3(520f, 20f, 0f));
+                AnimatorState s2 = GetOrCreateState(upperSm, "Sword Slash 2", c2, new Vector3(520f, 120f, 0f));
+                AnimatorState s3 = GetOrCreateState(upperSm, "Sword Slash 3", c3, new Vector3(520f, 220f, 0f));
+                s1.speed = 1.65f;
+                s2.speed = 1.65f;
+                s3.speed = 1.35f;
+
+                foreach (var st in new[] { s1, s2, s3 })
+                {
+                    foreach (var tr in st.transitions.ToArray())
+                        st.RemoveTransition(tr);
+                    EnsureTransition(st, emptyUpper, 0.10f, true, exitTimeOverride: 0.78f);
+                }
+
+                foreach (var tr in upperSm.anyStateTransitions.ToArray())
+                {
+                    if (tr.destinationState == s1 || tr.destinationState == s2 || tr.destinationState == s3)
+                        upperSm.RemoveAnyStateTransition(tr);
+                }
+
+                EnsureAnyStateTransition(upperSm, s1, 0.04f,
+                    (AnimatorConditionMode.If, "SwordSlashTrigger", 0f),
+                    (AnimatorConditionMode.Equals, "SwordComboIndex", 0f));
+                EnsureAnyStateTransition(upperSm, s2, 0.04f,
+                    (AnimatorConditionMode.If, "SwordSlashTrigger", 0f),
+                    (AnimatorConditionMode.Equals, "SwordComboIndex", 1f));
+                EnsureAnyStateTransition(upperSm, s3, 0.05f,
+                    (AnimatorConditionMode.If, "SwordSlashTrigger", 0f),
+                    (AnimatorConditionMode.Equals, "SwordComboIndex", 2f));
+
+                wired.Add($"Upper-Body Sword Combo ({c1.name} / {c2.name} / {c3.name})");
+            }
+        }
 
         EditorUtility.SetDirty(ctrl);
         AssetDatabase.SaveAssets();

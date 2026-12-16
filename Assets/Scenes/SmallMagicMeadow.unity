@@ -5304,6 +5304,7 @@ GameObject:
   - component: {fileID: 610032407}
   - component: {fileID: 610032406}
   - component: {fileID: 610032408}
+  - component: {fileID: 610032409}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -5369,11 +5370,17 @@ MonoBehaviour:
   superJumpMinForce: 21.5
   superJumpMaxForce: 31.5
   superJumpHorizontalAssist: 4.5
-  hoverMaxDuration: 3.2
-  hoverGlideFallSpeed: 1.35
-  hoverBobAmplitude: 0.45
-  hoverMaxHorizontalSpeed: 10.5
-  hoverAirControlMultiplier: 0.85
+  flightMaxMana: 5.5
+  flightGroundRegenRate: 3.2
+  flightHoverRegenRate: 0.45
+  flightMoveDrainRate: 1
+  flightMoveSpeed: 13.5
+  flightAcceleration: 55
+  flightHoverBobAmplitude: 0.35
+  flightBoostSpeed: 24
+  flightBoostDuration: 0.24
+  flightBoostCooldown: 0.55
+  flightBoostManaCost: 0.75
   enableIdleSlowMo: 1
   idleTimeScale: 0.25
   timeScaleLerpSpeed: 12
@@ -5542,6 +5549,30 @@ MonoBehaviour:
   hurtHitStopDuration: 0.04
   respawnPosition: {x: 0, y: 0.25, z: 0}
   captureStartAsRespawn: 1
+--- !u!114 &610032409
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 610032399}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 93a3eff23ae9e5a4ca736171d63de361, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SwordCombatController
+  activeSword: 0
+  dissolveIdleDelay: 2.8
+  katanaReach: 2.75
+  katanaHitRadius: 1.65
+  katanaSwingCooldown: 0.21
+  katanaFinisherCooldown: 0.34
+  greatswordReach: 3.55
+  greatswordHitRadius: 2.15
+  greatswordSwingCooldown: 0.32
+  greatswordFinisherCooldown: 0.46
+  comboResetWindow: 0.72
+  inputBufferDuration: 0.22
 --- !u!1 &611195994
 GameObject:
   m_ObjectHideFlags: 0

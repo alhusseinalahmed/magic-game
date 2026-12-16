@@ -296,12 +296,12 @@ public partial class GamePauseMenu : MonoBehaviour
 
         // Right Column: Spells & Combat
         GUI.Label(new Rect(rightX, colTopY, colW, 24f), "SPELLS & COMBAT", sectionStyle);
-        DrawControlRow(rightX, colTopY + 30f, colW, "1 + Hold RMB", "Cleave — Time-Stop Line Slice & Burn-Away");
-        DrawControlRow(rightX, colTopY + 60f, colW, "2 + Hold RMB", "Aard — Telekinetic Cone Blast & Deflect");
-        DrawControlRow(rightX, colTopY + 90f, colW, "1 - 9 Keys", "Switch Active Spell Slot");
-        DrawControlRow(rightX, colTopY + 120f, colW, "G  (or F at Altar)", "Summon Next Escalating Wave");
-        DrawControlRow(rightX, colTopY + 150f, colW, "R", "Instant Respawn & Reset Arena");
-        DrawControlRow(rightX, colTopY + 180f, colW, "Esc / P", "Pause / Resume Game");
+        DrawControlRow(rightX, colTopY + 30f, colW, "Left-Click (LMB)", "3-Hit Sword Combo, Air Juggle & Bolt Parry");
+        DrawControlRow(rightX, colTopY + 58f, colW, "E Key", "Swap Crimson Katana ↔ Demon Greatsword");
+        DrawControlRow(rightX, colTopY + 86f, colW, "1 / 2 + Hold RMB", "Cleave (1-Slice) / Aard (Blast & Deflect)");
+        DrawControlRow(rightX, colTopY + 114f, colW, "G  (or F at Altar)", "Summon Next Escalating Wave");
+        DrawControlRow(rightX, colTopY + 142f, colW, "R", "Instant Respawn & Reset Arena");
+        DrawControlRow(rightX, colTopY + 170f, colW, "Esc / P", "Pause / Resume Game");
 
         // Bottom Combat & Style Features Box
         float footY = colTopY + 224f;
