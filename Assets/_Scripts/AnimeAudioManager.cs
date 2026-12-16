@@ -73,12 +73,11 @@ public partial class AnimeAudioManager : MonoBehaviour
     private AudioClip clipSuperJumpLaunch;
     private AudioClip clipHoverEnter;
     private AudioClip clipHoverLoop;
-    private AudioClip clipKatanaSwing;
-    private AudioClip clipGreatswordSwing;
-    private AudioClip clipSwordHit;
-    private AudioClip clipSwordHeavyHit;
-    private AudioClip clipSwordParry;
-    private AudioClip clipWeaponSwap;
+    private AudioClip clipPunchWhoosh;
+    private AudioClip clipPunchImpact;
+    private AudioClip clipSeriousPunchBoom;
+    private AudioClip clipPropShatter;
+    private AudioClip clipFistDeflect;
 
     private AudioSource[] oneShotPool;
     private int poolCursor;
@@ -421,37 +420,38 @@ public partial class AnimeAudioManager : MonoBehaviour
         EnsureInstance().targetHoverVol = active ? 0.34f : 0f;
     }
 
-    public static void PlayKatanaSwing(int comboIndex)
+    public static void PlayPunchWhoosh(int comboStep, float barrageHeat = 0f)
     {
         var m = EnsureInstance();
-        float p = 0.96f + Mathf.Clamp(comboIndex, 0, 2) * 0.09f;
-        m.PlayOneShot(null, m.clipKatanaSwing, 0.56f * m.spellVolume, p - 0.03f, p + 0.03f);
+        float p = 0.92f + Mathf.Clamp(comboStep, 0, 3) * 0.06f + Mathf.Clamp01(barrageHeat) * 0.34f;
+        float vol = Mathf.Lerp(0.56f, 0.44f, barrageHeat) * m.spellVolume;
+        m.PlayOneShot(null, m.clipPunchWhoosh, vol, p - 0.04f, p + 0.04f);
     }
 
-    public static void PlayGreatswordSwing(int comboIndex)
+    public static void PlayPunchImpact(float intensity = 1f)
     {
         var m = EnsureInstance();
-        float p = 0.88f + Mathf.Clamp(comboIndex, 0, 2) * 0.06f;
-        m.PlayOneShot(null, m.clipGreatswordSwing, 0.72f * m.spellVolume, p - 0.03f, p + 0.03f);
+        float vol = Mathf.Clamp(0.68f * intensity, 0.45f, 1.0f) * m.spellVolume;
+        float p = Mathf.Lerp(1.12f, 0.84f, Mathf.Clamp01(intensity - 0.5f));
+        m.PlayOneShot(null, m.clipPunchImpact, vol, p - 0.04f, p + 0.04f);
     }
 
-    public static void PlaySwordHit(bool isHeavy)
+    public static void PlaySeriousPunchBoom()
     {
         var m = EnsureInstance();
-        m.PlayOneShot(null, isHeavy ? m.clipSwordHeavyHit : m.clipSwordHit, (isHeavy ? 0.84f : 0.68f) * m.spellVolume, 0.93f, 1.07f);
+        m.PlayOneShot(null, m.clipSeriousPunchBoom, 1.0f * m.spellVolume, 0.95f, 1.03f);
     }
 
-    public static void PlaySwordParry()
+    public static void PlayPropShatter()
     {
         var m = EnsureInstance();
-        m.PlayOneShot(null, m.clipSwordParry, 0.88f * m.spellVolume, 0.97f, 1.05f);
+        m.PlayOneShot(null, m.clipPropShatter, 0.72f * m.spellVolume, 0.86f, 1.16f);
     }
 
-    public static void PlayWeaponSwap(bool toGreatsword)
+    public static void PlayFistDeflect()
     {
         var m = EnsureInstance();
-        float p = toGreatsword ? 0.82f : 1.18f;
-        m.PlayOneShot(null, m.clipWeaponSwap, 0.54f * m.spellVolume, p - 0.02f, p + 0.02f);
+        m.PlayOneShot(null, m.clipFistDeflect, 0.86f * m.spellVolume, 0.96f, 1.06f);
     }
 
     // -------------------------------------------------------------------------
@@ -494,12 +494,11 @@ public partial class AnimeAudioManager : MonoBehaviour
         clipSuperJumpLaunch = BuildSuperJumpLaunch();
         clipHoverEnter = BuildHoverEnter();
         clipHoverLoop = BuildHoverLoop();
-        clipKatanaSwing = BuildKatanaSwing();
-        clipGreatswordSwing = BuildGreatswordSwing();
-        clipSwordHit = BuildSwordHit(false);
-        clipSwordHeavyHit = BuildSwordHit(true);
-        clipSwordParry = BuildSwordParry();
-        clipWeaponSwap = BuildWeaponSwap();
+        clipPunchWhoosh = BuildPunchWhoosh();
+        clipPunchImpact = BuildPunchImpact();
+        clipSeriousPunchBoom = BuildSeriousPunchBoom();
+        clipPropShatter = BuildPropShatter();
+        clipFistDeflect = BuildFistDeflect();
     }
 
     // 1. Anime Time-Freeze Bass Drop + Glass Harmonic Chime
@@ -1347,106 +1346,112 @@ public partial class AnimeAudioManager : MonoBehaviour
         return CreateClip("SFX_HoverLoop", data);
     }
 
-    // 34. Razor Katana Air-Whip Swing
-    private AudioClip BuildKatanaSwing()
+    // 34. Pressurized Anime Fist Air-Whip Whoosh
+    private AudioClip BuildPunchWhoosh()
     {
-        float dur = 0.22f;
+        float dur = 0.16f;
         int n = Mathf.RoundToInt(dur * SampleRate);
         float[] data = new float[n];
-        var rng = new System.Random(501);
-        float lp = 0f, hp = 0f, prev = 0f, pRing = 0f;
+        var rng = new System.Random(601);
+        float lp = 0f, pAir = 0f;
         for (int i = 0; i < n; i++)
         {
             float u = i / (float)n;
             float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-            float cutoff = Mathf.Lerp(900f, 4400f, Mathf.Sin(u * Mathf.PI));
+            float cutoff = Mathf.Lerp(450f, 3200f, Mathf.Sin(u * Mathf.PI));
             lp += CutoffAlpha(cutoff) * (white - lp);
-            hp = 0.92f * (hp + lp - prev);
-            prev = lp;
-            pRing += (2f * Mathf.PI * Mathf.Lerp(2600f, 1450f, u)) / SampleRate;
-            float env = Mathf.Sin(u * Mathf.PI) * Mathf.Exp(-u * 2.4f);
-            data[i] = SoftClip((hp * 1.15f + Mathf.Sin(pRing) * 0.22f) * env * 1.2f);
+            pAir += (2f * Mathf.PI * Mathf.Lerp(260f, 95f, u)) / SampleRate;
+            float env = Mathf.Sin(u * Mathf.PI) * Mathf.Exp(-u * 2.1f);
+            data[i] = SoftClip((lp * 1.15f + Mathf.Sin(pAir) * 0.45f) * env * 1.35f);
         }
-        return CreateClip("SFX_KatanaSwing", data);
+        return CreateClip("SFX_PunchWhoosh", data);
     }
 
-    // 35. Massive Anti-Magic Greatsword Heavy Whoosh
-    private AudioClip BuildGreatswordSwing()
+    // 35. Rib-Cracking OPM Punch Shockwave Thump
+    private AudioClip BuildPunchImpact()
     {
-        float dur = 0.34f;
+        float dur = 0.24f;
         int n = Mathf.RoundToInt(dur * SampleRate);
         float[] data = new float[n];
-        var rng = new System.Random(502);
+        var rng = new System.Random(602);
         float lp = 0f, pSub = 0f;
         for (int i = 0; i < n; i++)
         {
             float u = i / (float)n;
             float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-            lp += CutoffAlpha(Mathf.Lerp(260f, 1450f, Mathf.Sin(u * Mathf.PI))) * (white - lp);
-            pSub += (2f * Mathf.PI * Mathf.Lerp(155f, 52f, u)) / SampleRate;
-            float env = Mathf.Sin(u * Mathf.PI) * Mathf.Exp(-u * 1.8f);
-            data[i] = SoftClip((lp * 0.95f + Mathf.Sin(pSub) * 0.65f) * env * 1.25f);
+            lp += CutoffAlpha(Mathf.Lerp(2600f, 380f, u)) * (white - lp);
+            pSub += (2f * Mathf.PI * Mathf.Lerp(210f, 38f, Mathf.Pow(u, 0.35f))) / SampleRate;
+            float env = Mathf.Exp(-u * 8.5f);
+            float snap = Mathf.Exp(-u * 36f) * white * 0.7f;
+            data[i] = SoftClip((Mathf.Sin(pSub) * 1.1f + lp * 0.85f) * env + snap);
         }
-        return CreateClip("SFX_GreatswordSwing", data);
+        return CreateClip("SFX_PunchImpact", data);
     }
 
-    // 36. Visceral Anime Sword Impact Crunch + Steel Sing
-    private AudioClip BuildSwordHit(bool heavy)
+    // 36. One Punch Man SERIOUS PUNCH Supersonic Bass Cannon!
+    private AudioClip BuildSeriousPunchBoom()
     {
-        float dur = heavy ? 0.32f : 0.20f;
+        float dur = 0.68f;
         int n = Mathf.RoundToInt(dur * SampleRate);
         float[] data = new float[n];
-        var rng = new System.Random(heavy ? 504 : 503);
-        float lp = 0f, pSub = 0f, pSteel = 0f;
-        for (int i = 0; i < n; i++)
-        {
-            float u = i / (float)n;
-            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-            lp += CutoffAlpha(heavy ? 2200f : 3400f) * (white - lp);
-            pSub += (2f * Mathf.PI * Mathf.Lerp(heavy ? 185f : 240f, 44f, Mathf.Pow(u, 0.4f))) / SampleRate;
-            pSteel += (2f * Mathf.PI * (heavy ? 1680f : 2350f)) / SampleRate;
-            float crunch = (lp * 0.85f + Mathf.Sin(pSub) * (heavy ? 0.95f : 0.65f)) * Mathf.Exp(-u * (heavy ? 7.5f : 11f));
-            float ring = Mathf.Sin(pSteel) * Mathf.Exp(-u * 9f) * 0.3f;
-            data[i] = SoftClip((crunch + ring) * 1.35f);
-        }
-        return CreateClip(heavy ? "SFX_SwordHeavyHit" : "SFX_SwordHit", data);
-    }
-
-    // 37. Ringing Katana Parry Clang!
-    private AudioClip BuildSwordParry()
-    {
-        float dur = 0.46f;
-        int n = Mathf.RoundToInt(dur * SampleRate);
-        float[] data = new float[n];
-        float[] freqs = { 1318f, 2093f, 2793f, 3840f };
+        var rng = new System.Random(603);
+        float lp = 0f, pSub = 0f, pHarm = 0f;
         for (int i = 0; i < n; i++)
         {
             float t = i / (float)SampleRate;
             float u = t / dur;
-            float sum = 0f;
-            for (int k = 0; k < freqs.Length; k++)
-                sum += Mathf.Sin(2f * Mathf.PI * freqs[k] * t) * Mathf.Exp(-u * (4.5f + k * 1.8f)) * (0.45f / (k + 1));
-            data[i] = SoftClip(sum * 1.6f);
+            // Massive sub-bass vacuum implosion -> supersonic thunder roar
+            float subFreq = Mathf.Lerp(175f, 28f, Mathf.Pow(u, 0.32f));
+            pSub += (2f * Mathf.PI * subFreq) / SampleRate;
+            pHarm += (2f * Mathf.PI * Mathf.Lerp(520f, 88f, Mathf.Pow(u, 0.45f))) / SampleRate;
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += CutoffAlpha(Mathf.Lerp(3600f, 240f, u)) * (white - lp);
+            float boom = (Mathf.Sin(pSub) * 1.25f + Mathf.Sin(pHarm) * 0.38f) * Mathf.Exp(-u * 4.2f);
+            float windRoar = lp * Mathf.Clamp01(t / 0.015f) * Mathf.Exp(-u * 2.8f) * 1.1f;
+            float crack = Mathf.Exp(-u * 42f) * white * 0.9f;
+            data[i] = SoftClip((boom + windRoar + crack) * 1.3f);
         }
-        return CreateClip("SFX_SwordParry", data);
+        return CreateClip("SFX_SeriousPunchBoom", data);
     }
 
-    // 38. Arcane Blade Materialize / Weapon Swap Chime
-    private AudioClip BuildWeaponSwap()
+    // 37. Shattering Crate / Stone Pillar Fracture Burst
+    private AudioClip BuildPropShatter()
     {
-        float dur = 0.28f;
+        float dur = 0.36f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        var rng = new System.Random(604);
+        float lp = 0f, pCrack = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float u = i / (float)n;
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += CutoffAlpha(Mathf.Lerp(2800f, 520f, u)) * (white - lp);
+            pCrack += (2f * Mathf.PI * Mathf.Lerp(320f, 95f, u)) / SampleRate;
+            float crunch = (lp * 1.1f + Mathf.Sin(pCrack) * 0.45f) * Mathf.Exp(-u * 6.5f);
+            // Multi-fragment secondary crackles
+            float rubble = ((i % 720 < 140) ? 0.55f : 0.15f) * white * Mathf.Exp(-u * 5.2f);
+            data[i] = SoftClip((crunch + rubble) * 1.15f);
+        }
+        return CreateClip("SFX_PropShatter", data);
+    }
+
+    // 38. Fist Energy-Bolt Slap Deflect!
+    private AudioClip BuildFistDeflect()
+    {
+        float dur = 0.32f;
         int n = Mathf.RoundToInt(dur * SampleRate);
         float[] data = new float[n];
         float p1 = 0f, p2 = 0f;
         for (int i = 0; i < n; i++)
         {
             float u = i / (float)n;
-            p1 += (2f * Mathf.PI * Mathf.Lerp(620f, 1420f, u)) / SampleRate;
-            p2 += (2f * Mathf.PI * Mathf.Lerp(930f, 2130f, u)) / SampleRate;
-            float env = Mathf.Sin(u * Mathf.PI) * Mathf.Exp(-u * 2.2f);
-            data[i] = SoftClip((Mathf.Sin(p1) * 0.55f + Mathf.Sin(p2) * 0.35f) * env * 1.15f);
+            p1 += (2f * Mathf.PI * Mathf.Lerp(420f, 1280f, u * u)) / SampleRate;
+            p2 += (2f * Mathf.PI * Mathf.Lerp(180f, 55f, u)) / SampleRate;
+            float env = Mathf.Exp(-u * 7.5f);
+            data[i] = SoftClip((Mathf.Sin(p1) * 0.65f + Mathf.Sin(p2) * 0.95f) * env * 1.35f);
         }
-        return CreateClip("SFX_WeaponSwap", data);
+        return CreateClip("SFX_FistDeflect", data);
     }
 
     private static float CutoffAlpha(float hz)

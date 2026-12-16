@@ -5558,21 +5558,22 @@ MonoBehaviour:
   m_GameObject: {fileID: 610032399}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 93a3eff23ae9e5a4ca736171d63de361, type: 3}
+  m_Script: {fileID: 11500000, guid: 3e0b946a09e209e42957bebd40d858b7, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SwordCombatController
-  activeSword: 0
-  dissolveIdleDelay: 2.8
-  katanaReach: 2.75
-  katanaHitRadius: 1.65
-  katanaSwingCooldown: 0.21
-  katanaFinisherCooldown: 0.34
-  greatswordReach: 3.55
-  greatswordHitRadius: 2.15
-  greatswordSwingCooldown: 0.32
-  greatswordFinisherCooldown: 0.46
-  comboResetWindow: 0.72
-  inputBufferDuration: 0.22
+  m_EditorClassIdentifier: Assembly-CSharp::UnarmedCombatController
+  basePunchCooldown: 0.21
+  maxBarrageCooldown: 0.068
+  barrageHeatPerClick: 0.24
+  barrageDecayRate: 1.45
+  barrageSpamWindow: 0.34
+  comboResetWindow: 0.78
+  fightStanceIdleDuration: 2.6
+  holdChargeThreshold: 0.28
+  maxSeriousChargeTime: 0.65
+  normalPunchReach: 2.65
+  normalPunchRadius: 1.65
+  seriousCannonRange: 14.5
+  seriousCannonWidth: 3.4
 --- !u!1 &611195994
 GameObject:
   m_ObjectHideFlags: 0

@@ -35,7 +35,8 @@ Shader "MagicGame/SunnyMeadowSkybox"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-            float _MagicUnscaledTime;
+            float  _MagicUnscaledTime;
+            float4 _SkyPunchShock; // x = dirX (-1..1), y = strength (0..1), z = radius (0..3.5), w = cloudPart (0..1)
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _ZenithColor;
@@ -111,12 +112,44 @@ Shader "MagicGame/SunnyMeadowSkybox"
                 if (y > 0.03)
                 {
                     float2 cUV = dir.xz / (y + 0.28) * 1.25 + float2(t * _CloudSpeed, t * _CloudSpeed * 0.3);
+
+                    // One Punch Man Serious Punch sky-splitting shockwave!
+                    float shockStrength = _SkyPunchShock.y;
+                    float skyHalo = 0.0;
+                    float cloudClear = 0.0;
+                    if (shockStrength > 0.005)
+                    {
+                        float punchDirX = _SkyPunchShock.x;
+                        float shockRad = _SkyPunchShock.z;
+                        // Project sky direction into a horizontal shock-canyon aligned with the punch!
+                        float2 skyOrigin = float2(punchDirX * 0.28, 0.28);
+                        float2 rel = float2(dir.x - skyOrigin.x, (dir.y - skyOrigin.y) * 1.35);
+                        float dist = length(rel);
+
+                        // Expanding luminous shockwave ring rippling across the sky
+                        float ring = exp(-pow((dist - shockRad * 0.55) / 0.14, 2.0)) * shockStrength;
+                        skyHalo = ring * 0.42;
+
+                        // Directional cloud parting canyon blown open along the punch vector!
+                        float alongPunch = (dir.x * punchDirX + 0.35);
+                        float canyonBand = exp(-pow((dir.y - 0.32) / 0.24, 2.0)) * smoothstep(-0.15, 0.65, alongPunch);
+                        float waveFront = smoothstep(shockRad * 0.85, 0.0, dist);
+                        float partMask = saturate((canyonBand * 0.85 + waveFront * 0.55) * _SkyPunchShock.w);
+
+                        // Push cloud UVs violently outward away from the shockwave center
+                        float2 pushDir = (dist > 0.001) ? (rel / dist) : float2(punchDirX, 0.2);
+                        cUV -= pushDir * (partMask * 1.65) + float2(punchDirX * shockStrength * 0.65, 0.0);
+                        cloudClear = partMask * 0.88;
+                    }
+
                     float c1 = CloudFbm(cUV);
                     float c2 = CloudFbm(cUV * 1.3 + float2(0.15, -0.1));
                     float thr = 1.0 - _CloudCoverage;
                     float mask = smoothstep(thr, thr + 0.18, c1) * smoothstep(0.03, 0.18, y) * smoothstep(0.95, 0.5, y);
+                    mask *= saturate(1.0 - cloudClear);
                     half3 cCol = lerp(_CloudShadow.rgb, _CloudColor.rgb, smoothstep(0.25, 0.8, saturate((c1 - c2) * 3.0 + 0.55)));
                     sky = lerp(sky, cCol, mask * 0.85);
+                    sky += half3(1.0, 0.96, 0.86) * skyHalo;
                 }
 
                 return half4(sky, 1.0);

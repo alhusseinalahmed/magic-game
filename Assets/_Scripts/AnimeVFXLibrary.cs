@@ -33,6 +33,13 @@ public partial class AnimeVFXLibrary : MonoBehaviour
     private static readonly int GrassPlayerPosId = Shader.PropertyToID("_GrassPlayerPos");
     private static readonly int GrassWavesId = Shader.PropertyToID("_GrassWaves");
     private static readonly int GrassWaveParamsId = Shader.PropertyToID("_GrassWaveParams");
+    private static readonly int SkyPunchShockId = Shader.PropertyToID("_SkyPunchShock");
+
+    private float skyShockDirX = 1f;
+    private float skyShockPeakStrength;
+    private float skyShockElapsed;
+    private float skyShockDuration = 3.2f;
+    private bool skyShockActive;
 
     private struct GrassWaveSlot
     {
@@ -92,6 +99,45 @@ public partial class AnimeVFXLibrary : MonoBehaviour
     {
         Shader.SetGlobalFloat(UnscaledTimeId, Time.unscaledTime);
         UpdateInteractiveGrassUniforms(Time.unscaledDeltaTime);
+        UpdateSkyCloudShock(Time.unscaledDeltaTime);
+    }
+
+    /// <summary>
+    /// Fires a One Punch Man sky-splitting shockwave that parts & pushes the procedural clouds in SunnyMeadowSkybox!
+    /// </summary>
+    public static void TriggerSkyCloudShock(float dirX, float strength = 1f, float duration = 3.4f)
+    {
+        var lib = Instance;
+        lib.skyShockDirX = Mathf.Abs(dirX) > 0.05f ? Mathf.Sign(dirX) : 1f;
+        lib.skyShockPeakStrength = Mathf.Clamp(Mathf.Max(lib.skyShockPeakStrength * 0.6f, strength), 0.2f, 1.35f);
+        lib.skyShockDuration = Mathf.Max(0.8f, duration);
+        lib.skyShockElapsed = 0f;
+        lib.skyShockActive = true;
+    }
+
+    private void UpdateSkyCloudShock(float dt)
+    {
+        if (!skyShockActive)
+        {
+            Shader.SetGlobalVector(SkyPunchShockId, Vector4.zero);
+            return;
+        }
+
+        skyShockElapsed += dt;
+        float t = Mathf.Clamp01(skyShockElapsed / skyShockDuration);
+        // Explosive snap-out shockwave ring, then slow atmospheric cloud healing over 3+ seconds
+        float radius = Mathf.Lerp(0.15f, 3.2f, 1f - Mathf.Pow(1f - Mathf.Clamp01(t * 2.4f), 3f));
+        float ringStrength = skyShockPeakStrength * Mathf.Pow(1f - Mathf.Clamp01(t * 2.2f), 1.6f);
+        float cloudPart = skyShockPeakStrength * Mathf.Sin(Mathf.Clamp01(t * 4.5f) * Mathf.PI * 0.5f) * Mathf.Pow(1f - t, 1.35f);
+
+        Shader.SetGlobalVector(SkyPunchShockId, new Vector4(skyShockDirX, ringStrength, radius, cloudPart));
+
+        if (t >= 1f)
+        {
+            skyShockActive = false;
+            skyShockPeakStrength = 0f;
+            Shader.SetGlobalVector(SkyPunchShockId, Vector4.zero);
+        }
     }
 
     private void UpdateInteractiveGrassUniforms(float dt)

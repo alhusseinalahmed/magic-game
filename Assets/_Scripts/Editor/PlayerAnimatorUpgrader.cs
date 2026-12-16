@@ -41,11 +41,19 @@ public static class PlayerAnimatorUpgrader
         EnsureParam(ctrl, "HitTrigger", AnimatorControllerParameterType.Trigger);
         EnsureParam(ctrl, "HardLandTrigger", AnimatorControllerParameterType.Trigger);
         EnsureParam(ctrl, "DeathTrigger", AnimatorControllerParameterType.Trigger);
-        EnsureParam(ctrl, "SwordSlashTrigger", AnimatorControllerParameterType.Trigger);
-        EnsureParam(ctrl, "SwordComboIndex", AnimatorControllerParameterType.Int);
-        EnsureParam(ctrl, "IsGreatsword", AnimatorControllerParameterType.Bool);
-        EnsureParam(ctrl, "SwordSpeedMult", AnimatorControllerParameterType.Float);
-        EnsureParam(ctrl, "IsWeaponDrawn", AnimatorControllerParameterType.Bool);
+
+        // Remove scrapped Sword parameters cleanly
+        RemoveParamIfExists(ctrl, "SwordSlashTrigger");
+        RemoveParamIfExists(ctrl, "SwordComboIndex");
+        RemoveParamIfExists(ctrl, "IsGreatsword");
+        RemoveParamIfExists(ctrl, "SwordSpeedMult");
+        RemoveParamIfExists(ctrl, "IsWeaponDrawn");
+
+        // Unarmed One Punch Man Boxing parameters
+        EnsureParam(ctrl, "PunchTrigger", AnimatorControllerParameterType.Trigger);
+        EnsureParam(ctrl, "PunchIndex", AnimatorControllerParameterType.Int);
+        EnsureParam(ctrl, "PunchSpeedMult", AnimatorControllerParameterType.Float);
+        EnsureParam(ctrl, "IsInFightStance", AnimatorControllerParameterType.Bool);
 
         // 2. Discover & configure any Mixamo FBX clips in Assets/_Animations/
         string[] fbxFiles = Directory.Exists(AnimDir)
@@ -60,17 +68,12 @@ public static class PlayerAnimatorUpgrader
         AnimationClip clipFlying = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, "flying", "flight");
         AnimationClip clipHit = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "hit reaction", "stomach hit", "reaction");
         AnimationClip clipDeath = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "death", "dying");
-        // Pure 2-Handed Great Sword combo set (100% consistent 2H grip from Idle -> Hit 1 -> Mirrored Hit 2 -> High Spin Hit 3!)
-        AnimationClip clipSwordIdle = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, bakeXZ: true, "great sword idle", "sword idle");
-        AnimationClip clipGreatSlash = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 12f, 56f, "great sword slash");
-        AnimationClip clipHighSpin = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 14f, 78f, "great sword high spin", "high spin attack");
-        // Keep Great Sword Casting configured & trimmed cleanly too if needed later
-        FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 8f, 46f, "great sword casting");
-
-        AnimationClip clipSword1 = clipGreatSlash ?? FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 24f, 58f, "sword and shield attack");
-        AnimationClip clipSword2 = clipGreatSlash ?? FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 45f, 82f, "outward slash");
-        AnimationClip clipSword3 = clipHighSpin ?? FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 24f, 70f, "spin attack");
-        bool mirrorHit2 = clipGreatSlash != null;
+        // Trim Mixamo Boxing clips to exact peak-punch velocity windows for blistering OPM responsiveness!
+        AnimationClip clipFightIdle = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, bakeXZ: true, "fighting idle", "fight idle", "boxing");
+        AnimationClip clipJab = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 10f, 52f, "jab cross", "punching");
+        AnimationClip clipHook = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 12f, 44f, "hook");
+        AnimationClip clipUppercut = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 4f, 46f, "uppercut");
+        AnimationClip clipSeriousPunch = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 44f, 92f, "cross punch");
 
         AnimatorStateMachine sm = ctrl.layers[0].stateMachine;
         AnimatorState idleState = FindStateExact(sm, "Idle") ?? FindStateByKeywords(sm, "idle");
@@ -305,90 +308,97 @@ public static class PlayerAnimatorUpgrader
         if (flightRef != null)
             EnsureAnyStateTransition(sm, flightRef, 0.12f, (AnimatorConditionMode.If, "IsFlying", 0f));
 
-        // 10. Wire Upper-Body Mixamo Sword Combo Layer (Layer 1 with Upperbody.mask) so you can slash while running, jumping, or flying!
-        if (clipSword1 != null || clipSword2 != null || clipSword3 != null)
+        // 10. Clean out scrapped Sword states on Layer 1 and wire One Punch Man Boxing Combo + Rapid Barrage!
+        if (ctrl.layers.Length > 1)
         {
-            AnimationClip c1 = clipSword1 ?? clipSword2 ?? clipSword3;
-            AnimationClip c2 = clipSword2 ?? clipSword3 ?? c1;
-            AnimationClip c3 = clipSword3 ?? clipSword1 ?? c2;
-
-            if (ctrl.layers.Length > 1)
+            AnimatorStateMachine upperSm = ctrl.layers[1].stateMachine;
+            AnimatorState emptyUpper = FindStateExact(upperSm, "None") ?? FindStateExact(upperSm, "Empty") ?? upperSm.defaultState;
+            if (emptyUpper == null)
             {
-                AnimatorStateMachine upperSm = ctrl.layers[1].stateMachine;
-                AnimatorState emptyUpper = FindStateExact(upperSm, "None") ?? FindStateExact(upperSm, "Empty") ?? FindStateExact(upperSm, "New State") ?? upperSm.defaultState;
-                if (emptyUpper == null)
-                {
-                    emptyUpper = upperSm.AddState("None", new Vector3(240f, 120f, 0f));
-                    upperSm.defaultState = emptyUpper;
-                }
+                emptyUpper = upperSm.AddState("None", new Vector3(240f, 120f, 0f));
+                upperSm.defaultState = emptyUpper;
+            }
 
-                // Wire Drawn Sword Idle stance (Great Sword Idle) on Upperbody layer while weapon is materialized!
-                AnimatorState swordIdle = null;
-                if (clipSwordIdle != null)
+            // Remove old scrapped sword states cleanly
+            string[] oldSwordStates = { "Sword Idle", "Sword Slash 1", "Sword Slash 2", "Sword Slash 3" };
+            foreach (string oldName in oldSwordStates)
+            {
+                AnimatorState oldSt = FindStateExact(upperSm, oldName);
+                if (oldSt == null) continue;
+                foreach (var tr in upperSm.anyStateTransitions.ToArray())
+                    if (tr.destinationState == oldSt) upperSm.RemoveAnyStateTransition(tr);
+                foreach (var tr in emptyUpper.transitions.ToArray())
+                    if (tr.destinationState == oldSt) emptyUpper.RemoveTransition(tr);
+                upperSm.RemoveState(oldSt);
+            }
+
+            if (clipJab != null || clipHook != null || clipUppercut != null || clipSeriousPunch != null)
+            {
+                AnimationClip cJab = clipJab ?? clipHook ?? clipSeriousPunch;
+                AnimationClip cHook = clipHook ?? cJab;
+                AnimationClip cUpper = clipUppercut ?? cHook;
+                AnimationClip cSerious = clipSeriousPunch ?? cHook;
+
+                AnimatorState fightIdle = null;
+                if (clipFightIdle != null)
                 {
-                    swordIdle = GetOrCreateState(upperSm, "Sword Idle", clipSwordIdle, new Vector3(240f, 260f, 0f));
+                    fightIdle = GetOrCreateState(upperSm, "Fight Idle", clipFightIdle, new Vector3(240f, 260f, 0f));
                     foreach (var tr in emptyUpper.transitions.ToArray())
-                    {
-                        if (tr.destinationState == swordIdle)
-                            emptyUpper.RemoveTransition(tr);
-                    }
-                    foreach (var tr in swordIdle.transitions.ToArray())
-                        swordIdle.RemoveTransition(tr);
+                        if (tr.destinationState == fightIdle) emptyUpper.RemoveTransition(tr);
+                    foreach (var tr in fightIdle.transitions.ToArray())
+                        fightIdle.RemoveTransition(tr);
 
-                    EnsureTransition(emptyUpper, swordIdle, 0.12f, false, (AnimatorConditionMode.If, "IsWeaponDrawn", 0f));
-                    EnsureTransition(swordIdle, emptyUpper, 0.14f, false, (AnimatorConditionMode.IfNot, "IsWeaponDrawn", 0f));
-                    wired.Add($"Drawn Sword Idle ({clipSwordIdle.name})");
+                    EnsureTransition(emptyUpper, fightIdle, 0.10f, false, (AnimatorConditionMode.If, "IsInFightStance", 0f));
+                    EnsureTransition(fightIdle, emptyUpper, 0.14f, false, (AnimatorConditionMode.IfNot, "IsInFightStance", 0f));
+                    wired.Add($"Fight Idle ({clipFightIdle.name})");
                 }
 
-                AnimatorState s1 = GetOrCreateState(upperSm, "Sword Slash 1", c1, new Vector3(520f, 20f, 0f));
-                AnimatorState s2 = GetOrCreateState(upperSm, "Sword Slash 2", c2, new Vector3(520f, 120f, 0f));
-                AnimatorState s3 = GetOrCreateState(upperSm, "Sword Slash 3", c3, new Vector3(520f, 220f, 0f));
-                s1.mirror = false;
-                s2.mirror = mirrorHit2;
-                s3.mirror = false;
-                s1.speed = 1.95f;
-                s2.speed = 2.05f;
-                s3.speed = 2.05f;
-                s1.speedParameterActive = true;
-                s1.speedParameter = "SwordSpeedMult";
-                s2.speedParameterActive = true;
-                s2.speedParameter = "SwordSpeedMult";
-                s3.speedParameterActive = true;
-                s3.speedParameter = "SwordSpeedMult";
+                AnimatorState p1 = GetOrCreateState(upperSm, "Punch 1", cJab, new Vector3(520f, -20f, 0f));
+                AnimatorState p2 = GetOrCreateState(upperSm, "Punch 2", cHook, new Vector3(520f, 60f, 0f));
+                AnimatorState p3 = GetOrCreateState(upperSm, "Punch 3", cUpper, new Vector3(520f, 140f, 0f));
+                AnimatorState p4 = GetOrCreateState(upperSm, "Punch 4", cSerious, new Vector3(520f, 220f, 0f));
+                AnimatorState pBar = GetOrCreateState(upperSm, "Punch 5", cJab, new Vector3(520f, 300f, 0f));
 
-                foreach (var st in new[] { s1, s2, s3 })
+                p1.mirror = false; p1.speed = 2.05f;
+                p2.mirror = false; p2.speed = 1.95f;
+                p3.mirror = false; p3.speed = 1.90f;
+                p4.mirror = false; p4.speed = 1.75f;
+                pBar.mirror = true; pBar.speed = 2.20f; // Mirrored jab for blazing left-right-left-right OPM barrage!
+
+                var punchStates = new[] { p1, p2, p3, p4, pBar };
+                for (int i = 0; i < punchStates.Length; i++)
                 {
+                    var st = punchStates[i];
+                    st.speedParameterActive = true;
+                    st.speedParameter = "PunchSpeedMult";
                     foreach (var tr in st.transitions.ToArray())
                         st.RemoveTransition(tr);
 
-                    if (swordIdle != null)
+                    if (fightIdle != null)
                     {
-                        EnsureTransition(st, swordIdle, 0.10f, true, exitTimeOverride: 0.84f, conditions: new[] { (AnimatorConditionMode.If, "IsWeaponDrawn", 0f) });
-                        EnsureTransition(st, emptyUpper, 0.10f, true, exitTimeOverride: 0.84f, conditions: new[] { (AnimatorConditionMode.IfNot, "IsWeaponDrawn", 0f) });
+                        EnsureTransition(st, fightIdle, 0.08f, true, exitTimeOverride: 0.82f, conditions: new[] { (AnimatorConditionMode.If, "IsInFightStance", 0f) });
+                        EnsureTransition(st, emptyUpper, 0.08f, true, exitTimeOverride: 0.82f, conditions: new[] { (AnimatorConditionMode.IfNot, "IsInFightStance", 0f) });
                     }
                     else
                     {
-                        EnsureTransition(st, emptyUpper, 0.08f, true, exitTimeOverride: 0.84f);
+                        EnsureTransition(st, emptyUpper, 0.08f, true, exitTimeOverride: 0.82f);
                     }
                 }
 
                 foreach (var tr in upperSm.anyStateTransitions.ToArray())
                 {
-                    if (tr.destinationState == s1 || tr.destinationState == s2 || tr.destinationState == s3)
+                    if (punchStates.Contains(tr.destinationState))
                         upperSm.RemoveAnyStateTransition(tr);
                 }
 
-                EnsureAnyStateTransition(upperSm, s1, 0.025f,
-                    (AnimatorConditionMode.If, "SwordSlashTrigger", 0f),
-                    (AnimatorConditionMode.Equals, "SwordComboIndex", 0f));
-                EnsureAnyStateTransition(upperSm, s2, 0.025f,
-                    (AnimatorConditionMode.If, "SwordSlashTrigger", 0f),
-                    (AnimatorConditionMode.Equals, "SwordComboIndex", 1f));
-                EnsureAnyStateTransition(upperSm, s3, 0.03f,
-                    (AnimatorConditionMode.If, "SwordSlashTrigger", 0f),
-                    (AnimatorConditionMode.Equals, "SwordComboIndex", 2f));
+                for (int i = 0; i < punchStates.Length; i++)
+                {
+                    EnsureAnyStateTransition(upperSm, punchStates[i], 0.02f,
+                        (AnimatorConditionMode.If, "PunchTrigger", 0f),
+                        (AnimatorConditionMode.Equals, "PunchIndex", (float)i));
+                }
 
-                wired.Add($"Upper-Body Sword Combo ({c1.name} / {c2.name} / {c3.name})");
+                wired.Add($"OPM Boxing Combo ({cJab.name} / {cHook.name} / {cUpper.name} / {cSerious.name})");
             }
         }
 
@@ -495,6 +505,15 @@ public static class PlayerAnimatorUpgrader
     {
         if (ctrl.parameters.Any(p => p.name == name)) return;
         ctrl.AddParameter(name, type);
+    }
+
+    private static void RemoveParamIfExists(AnimatorController ctrl, string name)
+    {
+        for (int i = ctrl.parameters.Length - 1; i >= 0; i--)
+        {
+            if (ctrl.parameters[i].name == name)
+                ctrl.RemoveParameter(i);
+        }
     }
 
     private static AnimatorState FindStateExact(AnimatorStateMachine sm, string exactName)

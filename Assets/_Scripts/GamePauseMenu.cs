@@ -296,8 +296,8 @@ public partial class GamePauseMenu : MonoBehaviour
 
         // Right Column: Spells & Combat
         GUI.Label(new Rect(rightX, colTopY, colW, 24f), "SPELLS & COMBAT", sectionStyle);
-        DrawControlRow(rightX, colTopY + 30f, colW, "Left-Click (LMB)", "3-Hit Sword Combo, Air Juggle & Bolt Parry");
-        DrawControlRow(rightX, colTopY + 58f, colW, "E Key", "Swap Crimson Katana ↔ Demon Greatsword");
+        DrawControlRow(rightX, colTopY + 30f, colW, "Left-Click (LMB)", "4-Hit Shockwave Combo & Consecutive Barrage");
+        DrawControlRow(rightX, colTopY + 58f, colW, "Hold Left-Click", "Charged SERIOUS PUNCH (Splits Clouds & Shields!)");
         DrawControlRow(rightX, colTopY + 86f, colW, "1 / 2 + Hold RMB", "Cleave (1-Slice) / Aard (Blast & Deflect)");
         DrawControlRow(rightX, colTopY + 114f, colW, "G  (or F at Altar)", "Summon Next Escalating Wave");
         DrawControlRow(rightX, colTopY + 142f, colW, "R", "Instant Respawn & Reset Arena");

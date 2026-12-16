@@ -687,9 +687,9 @@ public class EnemyBaseAI : MonoBehaviour
         if (CurrentHealth <= 0)
         {
             bool aerial = !IsGroundedNow();
-            string label = aerial ? "AIR JUGGLE KILL!"
-                : (isGreatsword ? "GREATSWORD CRUSH!" : "KATANA FINISH!");
-            Color col = isGreatsword ? new Color(1f, 0.35f, 0.85f) : new Color(1f, 0.42f, 0.22f);
+            string label = isGreatsword ? "SERIOUS PUNCH KO!!"
+                : (aerial ? "AIR BARRAGE KO!" : "KNOCKOUT!");
+            Color col = isGreatsword ? new Color(1f, 0.82f, 0.22f) : new Color(1f, 0.45f, 0.2f);
             KillWithoutSlice(label, col);
         }
 
