@@ -581,20 +581,19 @@ public class AnimeCharacterJuice : MonoBehaviour
         float targetSuperPose = superJumpPoseTimer > 0f ? 1f : 0f;
         superJumpPoseWeight = Mathf.Lerp(superJumpPoseWeight, targetSuperPose, 1f - Mathf.Exp(-(targetSuperPose > 0f ? 28f : 10f) * dt));
 
-        // Dynamic anime flight pitch: regal arched-back hover when still -> sleek forward/diagonal streak when flying fast!
+        // Dynamic anime flight pitch: subtle lean on top of Mixamo's Anime Flight BlendTree (Male Dynamic Pose -> Floating -> Flying)
         float targetFlightBank = 0f;
         if (isHoveringVFX)
         {
             float speedMag = currentFlightVel.magnitude;
             if (speedMag > 1.8f)
             {
-                float horizRatio = Mathf.Clamp01(Mathf.Abs(currentFlightVel.x) / 11f);
-                float diveBonus = Mathf.Clamp(-currentFlightVel.y * 1.4f, -18f, 22f);
-                targetFlightBank = Mathf.Lerp(-8f, isFlightBoostingVFX ? 56f : 38f, horizRatio) + diveBonus;
+                float diveBonus = Mathf.Clamp(-currentFlightVel.y * 1.45f, -22f, 24f);
+                targetFlightBank = (isFlightBoostingVFX ? 16f : 6f) + diveBonus;
             }
             else
             {
-                targetFlightBank = -11f; // Regal upright vampire levitation arch
+                targetFlightBank = -4f; // Subtle eerie arch accentuating Male Dynamic Pose
             }
         }
         flightBankPitchCurrent = Mathf.Lerp(flightBankPitchCurrent, targetFlightBank, 1f - Mathf.Exp(-12f * dt));
@@ -1425,12 +1424,9 @@ public class AnimeCharacterJuice : MonoBehaviour
         {
             ApplyWallBraceHandIK();
         }
-        else if (hoverIKWeight > 0.02f)
-        {
-            ApplyVampireHoverHandIK();
-        }
         else
         {
+            // Let Mixamo's Male Dynamic Pose / Floating / Flying drive arms naturally while flying (spells still override via ApplySpellArmIK!)
             anim.SetIKPositionWeight(AvatarIKGoal.RightHand, 0f);
             anim.SetIKHintPositionWeight(AvatarIKHint.RightElbow, 0f);
             anim.SetIKPositionWeight(AvatarIKGoal.LeftHand, 0f);
@@ -1510,13 +1506,13 @@ public class AnimeCharacterJuice : MonoBehaviour
 
     private void ApplyCrouchAndLandingDipIK()
     {
-        float crouchDrop = -crouchHipDrop * crouchIKWeight;
+        // Only apply procedural hip-dip for landing impact & superhero ground-slam (Mixamo Crouch Idle/Walk now drives crouch knees naturally!)
         float heroDrop = -slamHeroLandHipDrop * slamHeroLandWeight;
-        float totalHipDrop = Mathf.Min(crouchDrop + landingDipOffset, heroDrop);
+        float totalHipDrop = Mathf.Min(landingDipOffset, heroDrop);
         float dipWeight = Mathf.Clamp01(Mathf.Abs(landingDipOffset) / 0.06f);
-        float footPinWeight = Mathf.Max(crouchIKWeight, Mathf.Max(dipWeight, slamHeroLandWeight));
+        float footPinWeight = Mathf.Max(dipWeight, slamHeroLandWeight);
 
-        if (footPinWeight <= 0.01f || isFlipping || isSlidingVFX || isWallSlidingVFX)
+        if (footPinWeight <= 0.01f || isFlipping || isSlidingVFX || isWallSlidingVFX || isCrouchingVFX)
         {
             anim.SetIKPositionWeight(AvatarIKGoal.LeftFoot, 0f);
             anim.SetIKHintPositionWeight(AvatarIKHint.LeftKnee, 0f);
@@ -1527,7 +1523,7 @@ public class AnimeCharacterJuice : MonoBehaviour
 
         // Lower body hips while pinning feet solidly onto the floor so the knees bend physically!
         anim.bodyPosition += Vector3.up * totalHipDrop;
-        float torsoForwardTilt = Mathf.Max(14f * crouchIKWeight, 28f * slamHeroLandWeight);
+        float torsoForwardTilt = 28f * slamHeroLandWeight;
         if (torsoForwardTilt > 0.5f)
             anim.bodyRotation = anim.bodyRotation * Quaternion.Euler(torsoForwardTilt, 0f, 0f);
 

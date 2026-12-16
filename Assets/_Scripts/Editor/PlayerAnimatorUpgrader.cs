@@ -36,6 +36,7 @@ public static class PlayerAnimatorUpgrader
         EnsureParam(ctrl, "IsFlying", AnimatorControllerParameterType.Bool);
         EnsureParam(ctrl, "FlightSpeed", AnimatorControllerParameterType.Float);
         EnsureParam(ctrl, "IsChargingSuperJump", AnimatorControllerParameterType.Bool);
+        EnsureParam(ctrl, "IsSuperJumping", AnimatorControllerParameterType.Bool);
         EnsureParam(ctrl, "SuperJumpTrigger", AnimatorControllerParameterType.Trigger);
         EnsureParam(ctrl, "HitTrigger", AnimatorControllerParameterType.Trigger);
         EnsureParam(ctrl, "HardLandTrigger", AnimatorControllerParameterType.Trigger);
@@ -49,6 +50,7 @@ public static class PlayerAnimatorUpgrader
         AnimationClip clipCrouchIdle = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, "crouch idle", "crouch pose", "crouching idle", "male crouch");
         AnimationClip clipCrouchWalk = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, "crouched walking", "crouch walk");
         AnimationClip clipSuperJump = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, "jumping up", "big jump", "super jump", "power jump");
+        AnimationClip clipDynamicPose = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, "male dynamic pose", "dynamic pose");
         AnimationClip clipFloating = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, "floating", "treading water", "hover");
         AnimationClip clipFlying = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, "flying", "flight");
         AnimationClip clipHit = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, "hit reaction", "stomach hit", "reaction");
@@ -56,10 +58,71 @@ public static class PlayerAnimatorUpgrader
         AnimationClip clipDeath = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, "death", "dying");
 
         AnimatorStateMachine sm = ctrl.layers[0].stateMachine;
-        AnimatorState idleState = FindStateByKeywords(sm, "idle");
-        AnimatorState runState = FindStateByKeywords(sm, "running", "run");
-        AnimatorState fallState = FindStateByKeywords(sm, "falling");
-        AnimatorState jumpState = FindStateByKeywords(sm, "jump");
+        AnimatorState idleState = FindStateExact(sm, "Idle") ?? FindStateByKeywords(sm, "idle");
+        AnimatorState runState = FindStateExact(sm, "Running") ?? FindStateByKeywords(sm, "running", "run");
+        AnimatorState slideState = FindStateExact(sm, "Running Slide") ?? FindStateByKeywords(sm, "slide");
+        AnimatorState fallState = FindStateExact(sm, "Falling Idle") ?? FindStateByKeywords(sm, "falling");
+        AnimatorState jumpState = FindStateExact(sm, "Jump") ?? FindStateByKeywords(sm, "jump");
+
+        // Clean any accidental Crouch transitions on Falling Idle from an earlier substring match
+        if (fallState != null)
+        {
+            foreach (var tr in fallState.transitions.ToArray())
+            {
+                if (tr.destinationState != null && (tr.destinationState.name == "Crouch Idle" || tr.destinationState.name == "Crouch Walk"))
+                    fallState.RemoveTransition(tr);
+            }
+        }
+        if (slideState != null)
+        {
+            foreach (var tr in slideState.transitions.ToArray())
+            {
+                if (tr.destinationState != null && tr.destinationState.name == "Crouch Walk")
+                    slideState.RemoveTransition(tr);
+            }
+        }
+        AnimatorState existingFlight = FindStateExact(sm, "Anime Flight");
+        if (existingFlight != null)
+        {
+            foreach (var tr in existingFlight.transitions.ToArray())
+                existingFlight.RemoveTransition(tr);
+        }
+        AnimatorState existingCrouchIdle = FindStateExact(sm, "Crouch Idle");
+        if (existingCrouchIdle != null)
+        {
+            foreach (var tr in existingCrouchIdle.transitions.ToArray())
+                existingCrouchIdle.RemoveTransition(tr);
+        }
+        AnimatorState existingCrouchWalk = FindStateExact(sm, "Crouch Walk");
+        if (existingCrouchWalk != null)
+        {
+            foreach (var tr in existingCrouchWalk.transitions.ToArray())
+                existingCrouchWalk.RemoveTransition(tr);
+        }
+        AnimatorState existingSuperJump = FindStateExact(sm, "Super Jump");
+        if (existingSuperJump != null)
+        {
+            foreach (var tr in existingSuperJump.transitions.ToArray())
+                existingSuperJump.RemoveTransition(tr);
+        }
+        AnimatorState existingHit = FindStateExact(sm, "Hit Reaction");
+        if (existingHit != null)
+        {
+            foreach (var tr in existingHit.transitions.ToArray())
+                existingHit.RemoveTransition(tr);
+        }
+        AnimatorState existingRoll = FindStateExact(sm, "Hard Landing Roll");
+        if (existingRoll != null)
+        {
+            foreach (var tr in existingRoll.transitions.ToArray())
+                existingRoll.RemoveTransition(tr);
+        }
+        AnimatorState existingDeath = FindStateExact(sm, "Death");
+        if (existingDeath != null)
+        {
+            foreach (var tr in existingDeath.transitions.ToArray())
+                existingDeath.RemoveTransition(tr);
+        }
 
         var wired = new List<string>();
 
@@ -78,9 +141,19 @@ public static class PlayerAnimatorUpgrader
             }
             if (runState != null)
             {
+                EnsureTransition(runState, crouchIdle, 0.08f, false,
+                    (AnimatorConditionMode.If, "IsCrouching", 0f),
+                    (AnimatorConditionMode.IfNot, "IsSliding", 0f),
+                    (AnimatorConditionMode.Less, "Speed", 0.15f));
                 EnsureTransition(crouchIdle, runState, 0.08f, false,
                     (AnimatorConditionMode.IfNot, "IsCrouching", 0f),
                     (AnimatorConditionMode.Greater, "Speed", 0.1f));
+            }
+            if (slideState != null)
+            {
+                EnsureTransition(slideState, crouchIdle, 0.10f, false,
+                    (AnimatorConditionMode.IfNot, "IsSliding", 0f),
+                    (AnimatorConditionMode.If, "IsCrouching", 0f));
             }
             if (fallState != null)
             {
@@ -90,12 +163,19 @@ public static class PlayerAnimatorUpgrader
             if (clipCrouchWalk != null)
             {
                 AnimatorState crouchWalk = GetOrCreateState(sm, "Crouch Walk", clipCrouchWalk, new Vector3(790f, 180f, 0f));
+                crouchWalk.speed = 1.25f;
                 wired.Add("Crouch Walk");
 
                 EnsureTransition(crouchIdle, crouchWalk, 0.08f, false, (AnimatorConditionMode.Greater, "Speed", 0.15f));
                 EnsureTransition(crouchWalk, crouchIdle, 0.08f, false, (AnimatorConditionMode.Less, "Speed", 0.15f));
                 if (runState != null)
+                {
+                    EnsureTransition(runState, crouchWalk, 0.08f, false,
+                        (AnimatorConditionMode.If, "IsCrouching", 0f),
+                        (AnimatorConditionMode.IfNot, "IsSliding", 0f),
+                        (AnimatorConditionMode.Greater, "Speed", 0.15f));
                     EnsureTransition(crouchWalk, runState, 0.08f, false, (AnimatorConditionMode.IfNot, "IsCrouching", 0f));
+                }
                 if (fallState != null)
                     EnsureTransition(crouchWalk, fallState, 0.07f, false, (AnimatorConditionMode.IfNot, "IsGrounded", 0f));
             }
@@ -105,94 +185,119 @@ public static class PlayerAnimatorUpgrader
         if (clipSuperJump != null)
         {
             AnimatorState superJump = GetOrCreateState(sm, "Super Jump", clipSuperJump, new Vector3(540f, -120f, 0f));
-            superJump.speed = 1.25f;
-            wired.Add("Super Jump");
+            superJump.speed = 1.15f;
+            wired.Add("Super Jump (Jumping Up)");
 
-            EnsureAnyStateTransition(sm, superJump, 0.05f, (AnimatorConditionMode.If, "SuperJumpTrigger", 0f));
+            EnsureAnyStateTransition(sm, superJump, 0.04f, (AnimatorConditionMode.If, "SuperJumpTrigger", 0f));
             if (fallState != null)
-                EnsureTransition(superJump, fallState, 0.12f, true, (AnimatorConditionMode.IfNot, "IsGrounded", 0f));
+                EnsureTransition(superJump, fallState, 0.14f, true, (AnimatorConditionMode.IfNot, "IsGrounded", 0f));
             if (idleState != null)
                 EnsureTransition(superJump, idleState, 0.06f, false, (AnimatorConditionMode.If, "IsGrounded", 0f));
         }
 
-        // 5. Wire Anime Flight (Floating Hover <-> Directional Flying)
-        if (clipFloating != null || clipFlying != null)
+        // 5. Wire Anime Flight (Male Dynamic Pose eerie hover <-> Floating drift <-> Flying dash!)
+        if (clipDynamicPose != null || clipFloating != null || clipFlying != null)
         {
-            AnimationClip hoverClip = clipFloating != null ? clipFloating : clipFlying;
-            AnimationClip flyClip = clipFlying != null ? clipFlying : clipFloating;
+            // Prefer Male Dynamic Pose for eerie upright vampire hover, with Floating as gentle mid-drift or fallback
+            AnimationClip hoverClip = clipDynamicPose != null ? clipDynamicPose : (clipFloating != null ? clipFloating : clipFlying);
+            AnimationClip flyClip = clipFlying != null ? clipFlying : (clipFloating != null ? clipFloating : clipDynamicPose);
 
-            AnimatorState floatState = GetOrCreateState(sm, "Flight Hover", hoverClip, new Vector3(540f, -240f, 0f));
-            AnimatorState flyState = GetOrCreateState(sm, "Flight Dash", flyClip, new Vector3(790f, -240f, 0f));
-            wired.Add("Flight Hover & Flight Dash");
+            // Build a smooth 1D Flight BlendTree (0 = Male Dynamic Pose eerie hover, 4 = Floating drift, 10 = Flying dash!)
+            BlendTree flightTree;
+            AnimatorState flightState = GetOrCreateBlendTreeState(ctrl, sm, "Anime Flight", "FlightSpeed", new Vector3(560f, -240f, 0f), out flightTree);
+            flightTree.children = Array.Empty<ChildMotion>();
+
+            if (clipDynamicPose != null && clipFloating != null && clipFlying != null)
+            {
+                flightTree.AddChild(clipDynamicPose, 0f);
+                flightTree.AddChild(clipFloating, 4.0f);
+                flightTree.AddChild(clipFlying, 9.5f);
+                wired.Add("Anime Flight BlendTree (Male Dynamic Pose -> Floating -> Flying)");
+            }
+            else
+            {
+                flightTree.AddChild(hoverClip, 0f);
+                flightTree.AddChild(flyClip, 8.5f);
+                wired.Add($"Anime Flight BlendTree ({hoverClip.name} -> {flyClip.name})");
+            }
 
             if (fallState != null)
             {
-                EnsureTransition(fallState, floatState, 0.10f, false,
-                    (AnimatorConditionMode.If, "IsFlying", 0f),
-                    (AnimatorConditionMode.Less, "FlightSpeed", 3.5f));
-                EnsureTransition(fallState, flyState, 0.10f, false,
-                    (AnimatorConditionMode.If, "IsFlying", 0f),
-                    (AnimatorConditionMode.Greater, "FlightSpeed", 3.5f));
+                EnsureTransition(fallState, flightState, 0.12f, false, (AnimatorConditionMode.If, "IsFlying", 0f));
+                EnsureTransition(flightState, fallState, 0.09f, false,
+                    (AnimatorConditionMode.IfNot, "IsFlying", 0f),
+                    (AnimatorConditionMode.IfNot, "IsGrounded", 0f));
             }
             if (jumpState != null)
             {
-                EnsureTransition(jumpState, floatState, 0.10f, false, (AnimatorConditionMode.If, "IsFlying", 0f));
+                EnsureTransition(jumpState, flightState, 0.12f, false, (AnimatorConditionMode.If, "IsFlying", 0f));
             }
-
-            EnsureTransition(floatState, flyState, 0.12f, false, (AnimatorConditionMode.Greater, "FlightSpeed", 3.5f));
-            EnsureTransition(flyState, floatState, 0.14f, false, (AnimatorConditionMode.Less, "FlightSpeed", 3.0f));
-
-            if (fallState != null)
+            AnimatorState superJumpRef = FindStateByKeywords(sm, "super jump");
+            if (superJumpRef != null)
             {
-                EnsureTransition(floatState, fallState, 0.08f, false,
-                    (AnimatorConditionMode.IfNot, "IsFlying", 0f),
-                    (AnimatorConditionMode.IfNot, "IsGrounded", 0f));
-                EnsureTransition(flyState, fallState, 0.08f, false,
-                    (AnimatorConditionMode.IfNot, "IsFlying", 0f),
-                    (AnimatorConditionMode.IfNot, "IsGrounded", 0f));
+                EnsureTransition(superJumpRef, flightState, 0.12f, false, (AnimatorConditionMode.If, "IsFlying", 0f));
             }
             if (idleState != null)
             {
-                EnsureTransition(floatState, idleState, 0.06f, false, (AnimatorConditionMode.If, "IsGrounded", 0f));
-                EnsureTransition(flyState, idleState, 0.06f, false, (AnimatorConditionMode.If, "IsGrounded", 0f));
+                EnsureTransition(flightState, idleState, 0.06f, false, (AnimatorConditionMode.If, "IsGrounded", 0f));
             }
         }
 
-        // 6. Wire Hit Reaction
+        // 6. Wire Hit Reaction (snappy combat stagger)
         if (clipHit != null)
         {
             AnimatorState hitState = GetOrCreateState(sm, "Hit Reaction", clipHit, new Vector3(540f, 300f, 0f));
-            hitState.speed = 1.45f;
-            wired.Add("Hit Reaction");
+            hitState.speed = 1.85f;
+            wired.Add("Hit Reaction (Stomach Hit)");
 
             EnsureAnyStateTransition(sm, hitState, 0.04f, (AnimatorConditionMode.If, "HitTrigger", 0f));
             if (idleState != null)
-                EnsureTransition(hitState, idleState, 0.10f, true);
+                EnsureTransition(hitState, idleState, 0.10f, true, exitTimeOverride: 0.55f);
         }
 
         // 7. Wire Hard Landing / Momentum Roll
         if (clipRoll != null)
         {
             AnimatorState rollState = GetOrCreateState(sm, "Hard Landing Roll", clipRoll, new Vector3(790f, 300f, 0f));
-            rollState.speed = 1.35f;
-            wired.Add("Hard Landing Roll");
+            rollState.speed = 1.55f;
+            wired.Add("Hard Landing Roll (Falling To Roll)");
 
             EnsureAnyStateTransition(sm, rollState, 0.05f, (AnimatorConditionMode.If, "HardLandTrigger", 0f));
             if (runState != null)
-                EnsureTransition(rollState, runState, 0.10f, true, (AnimatorConditionMode.Greater, "Speed", 0.2f));
+                EnsureTransition(rollState, runState, 0.10f, true, exitTimeOverride: 0.65f, conditions: new[] { (AnimatorConditionMode.Greater, "Speed", 0.2f) });
             if (idleState != null)
-                EnsureTransition(rollState, idleState, 0.10f, true, (AnimatorConditionMode.Less, "Speed", 0.2f));
+                EnsureTransition(rollState, idleState, 0.10f, true, exitTimeOverride: 0.65f, conditions: new[] { (AnimatorConditionMode.Less, "Speed", 0.2f) });
         }
 
         // 8. Wire Death
         if (clipDeath != null)
         {
             AnimatorState deathState = GetOrCreateState(sm, "Death", clipDeath, new Vector3(540f, 400f, 0f));
-            wired.Add("Death");
+            deathState.speed = 1.15f;
+            wired.Add("Death (Standing Death Backward)");
             EnsureAnyStateTransition(sm, deathState, 0.06f, (AnimatorConditionMode.If, "DeathTrigger", 0f));
             if (idleState != null)
-                EnsureTransition(deathState, idleState, 0.10f, true);
+                EnsureTransition(deathState, idleState, 0.12f, true, exitTimeOverride: 0.92f);
         }
+
+        // 9. Guard AnyState -> Jump and AnyState -> Falling Idle so they never interrupt Anime Flight or Super Jump!
+        foreach (var tr in sm.anyStateTransitions)
+        {
+            string dest = tr.destinationState != null ? tr.destinationState.name : "";
+            if (dest == "Jump" || dest == "Falling Idle")
+            {
+                if (!tr.conditions.Any(c => c.parameter == "IsFlying" && c.mode == AnimatorConditionMode.IfNot))
+                    tr.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsFlying");
+            }
+            if (dest == "Jump")
+            {
+                if (!tr.conditions.Any(c => c.parameter == "IsSuperJumping" && c.mode == AnimatorConditionMode.IfNot))
+                    tr.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsSuperJumping");
+            }
+        }
+        AnimatorState flightRef = FindStateExact(sm, "Anime Flight");
+        if (flightRef != null)
+            EnsureAnyStateTransition(sm, flightRef, 0.12f, (AnimatorConditionMode.If, "IsFlying", 0f));
 
         EditorUtility.SetDirty(ctrl);
         AssetDatabase.SaveAssets();
@@ -279,6 +384,16 @@ public static class PlayerAnimatorUpgrader
         ctrl.AddParameter(name, type);
     }
 
+    private static AnimatorState FindStateExact(AnimatorStateMachine sm, string exactName)
+    {
+        foreach (var child in sm.states)
+        {
+            if (string.Equals(child.state.name, exactName, StringComparison.OrdinalIgnoreCase))
+                return child.state;
+        }
+        return null;
+    }
+
     private static AnimatorState FindStateByKeywords(AnimatorStateMachine sm, params string[] keywords)
     {
         foreach (var child in sm.states)
@@ -305,11 +420,54 @@ public static class PlayerAnimatorUpgrader
         return st;
     }
 
+    private static AnimatorState GetOrCreateBlendTreeState(
+        AnimatorController ctrl,
+        AnimatorStateMachine sm,
+        string name,
+        string blendParam,
+        Vector3 pos,
+        out BlendTree tree)
+    {
+        foreach (var child in sm.states)
+        {
+            if (child.state.name == name)
+            {
+                if (child.state.motion is BlendTree existingTree)
+                {
+                    tree = existingTree;
+                    tree.blendParameter = blendParam;
+                    return child.state;
+                }
+                tree = new BlendTree { name = name + "_Tree", blendType = BlendTreeType.Simple1D, blendParameter = blendParam, useAutomaticThresholds = false };
+                AssetDatabase.AddObjectToAsset(tree, ctrl);
+                child.state.motion = tree;
+                return child.state;
+            }
+        }
+
+        tree = new BlendTree { name = name + "_Tree", blendType = BlendTreeType.Simple1D, blendParameter = blendParam, useAutomaticThresholds = false };
+        AssetDatabase.AddObjectToAsset(tree, ctrl);
+        AnimatorState st = sm.AddState(name, pos);
+        st.motion = tree;
+        return st;
+    }
+
     private static void EnsureTransition(
         AnimatorState from,
         AnimatorState to,
         float duration,
         bool hasExitTime,
+        params (AnimatorConditionMode mode, string param, float threshold)[] conditions)
+    {
+        EnsureTransition(from, to, duration, hasExitTime, 0.85f, conditions);
+    }
+
+    private static void EnsureTransition(
+        AnimatorState from,
+        AnimatorState to,
+        float duration,
+        bool hasExitTime,
+        float exitTimeOverride,
         params (AnimatorConditionMode mode, string param, float threshold)[] conditions)
     {
         foreach (var existing in from.transitions)
@@ -320,11 +478,14 @@ public static class PlayerAnimatorUpgrader
 
         var tr = from.AddTransition(to);
         tr.hasExitTime = hasExitTime;
-        tr.exitTime = hasExitTime ? 0.85f : 0f;
+        tr.exitTime = hasExitTime ? exitTimeOverride : 0f;
         tr.duration = duration;
         tr.interruptionSource = TransitionInterruptionSource.Destination;
-        foreach (var c in conditions)
-            tr.AddCondition(c.mode, c.threshold, c.param);
+        if (conditions != null)
+        {
+            foreach (var c in conditions)
+                tr.AddCondition(c.mode, c.threshold, c.param);
+        }
     }
 
     private static void EnsureAnyStateTransition(

@@ -818,6 +818,7 @@ public class Karlson2DController : MonoBehaviour
             SetAnimBoolSafe("IsFlying", isFlying);
             SetAnimFloatSafe("FlightSpeed", isFlying ? rb.linearVelocity.magnitude : 0f);
             SetAnimBoolSafe("IsChargingSuperJump", isChargingSuperJump);
+            SetAnimBoolSafe("IsSuperJumping", isSuperJumping);
         }
     }
 
