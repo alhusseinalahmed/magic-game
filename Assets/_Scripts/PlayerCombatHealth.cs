@@ -410,7 +410,7 @@ public class PlayerCombatHealth : MonoBehaviour
 
                 subStyle.alignment = TextAnchor.MiddleCenter;
                 subStyle.normal.textColor = new Color(0.98f, 0.55f, 0.78f, 0.95f);
-                string flabel = controller.IsFlying ? "ANIME FLIGHT  •  [SHIFT] BOOST" : "FLIGHT MANA";
+                string flabel = controller.IsFlying ? "FLIGHT [Q TO EXIT]  •  [SHIFT] BOOST" : "FLIGHT MANA";
                 GUI.Label(new Rect(bx - 50f, by - 22f, barW + 100f, 20f), flabel, subStyle);
                 subStyle.alignment = TextAnchor.MiddleLeft;
             }
@@ -433,7 +433,7 @@ public class PlayerCombatHealth : MonoBehaviour
         }
 
         // Subtle bottom-left combat controls reminder
-        string hint = "[1/2] Cleave/Aard   [Hold Space or Q (Air)] Flight + [Shift] Boost   [Hold S/C + Space] Super Jump   [S (Air)] Slam   [G] Wave";
+        string hint = "[1/2] Cleave/Aard   [Q] Toggle Flight & Infinite Hover + [Shift] Boost   [Hold S/C + Space] Super Jump   [S (Air)] Slam   [G] Wave";
         GUI.Label(new Rect(18f, Screen.height - 28f, Screen.width - 190f, 22f), hint, hintStyle);
     }
 

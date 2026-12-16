@@ -54,8 +54,6 @@ public static class PlayerAnimatorUpgrader
         AnimationClip clipFloating = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, "floating", "treading water", "hover");
         AnimationClip clipFlying = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, "flying", "flight");
         AnimationClip clipHit = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "hit reaction", "stomach hit", "reaction");
-        // IMPORTANT: bakeXZ = false on Falling To Roll so Mixamo's 2.85m forward root travel is extracted instead of snapping back!
-        AnimationClip clipRoll = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: false, "falling to roll", "hard landing", "roll");
         AnimationClip clipDeath = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "death", "dying");
 
         AnimatorStateMachine sm = ctrl.layers[0].stateMachine;
@@ -112,11 +110,16 @@ public static class PlayerAnimatorUpgrader
             foreach (var tr in existingHit.transitions.ToArray())
                 existingHit.RemoveTransition(tr);
         }
+        // Remove Hard Landing Roll state if present (keeping crisp superhero landing & knee-dip instead!)
         AnimatorState existingRoll = FindStateExact(sm, "Hard Landing Roll");
         if (existingRoll != null)
         {
-            foreach (var tr in existingRoll.transitions.ToArray())
-                existingRoll.RemoveTransition(tr);
+            foreach (var tr in sm.anyStateTransitions.ToArray())
+            {
+                if (tr.destinationState == existingRoll)
+                    sm.RemoveAnyStateTransition(tr);
+            }
+            sm.RemoveState(existingRoll);
         }
         AnimatorState existingDeath = FindStateExact(sm, "Death");
         if (existingDeath != null)
@@ -256,21 +259,7 @@ public static class PlayerAnimatorUpgrader
                 EnsureTransition(hitState, idleState, 0.10f, true, exitTimeOverride: 0.55f);
         }
 
-        // 7. Wire Hard Landing / Momentum Roll
-        if (clipRoll != null)
-        {
-            AnimatorState rollState = GetOrCreateState(sm, "Hard Landing Roll", clipRoll, new Vector3(790f, 300f, 0f));
-            rollState.speed = 1.55f;
-            wired.Add("Hard Landing Roll (Falling To Roll)");
-
-            EnsureAnyStateTransition(sm, rollState, 0.05f, (AnimatorConditionMode.If, "HardLandTrigger", 0f));
-            if (runState != null)
-                EnsureTransition(rollState, runState, 0.10f, true, exitTimeOverride: 0.65f, conditions: new[] { (AnimatorConditionMode.Greater, "Speed", 0.2f) });
-            if (idleState != null)
-                EnsureTransition(rollState, idleState, 0.10f, true, exitTimeOverride: 0.65f, conditions: new[] { (AnimatorConditionMode.Less, "Speed", 0.2f) });
-        }
-
-        // 8. Wire Death
+        // 7. Wire Death
         if (clipDeath != null)
         {
             AnimatorState deathState = GetOrCreateState(sm, "Death", clipDeath, new Vector3(540f, 400f, 0f));

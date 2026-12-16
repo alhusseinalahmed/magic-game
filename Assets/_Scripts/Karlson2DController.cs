@@ -44,11 +44,11 @@ public class Karlson2DController : MonoBehaviour
     public float superJumpMaxForce = 31.5f;
     public float superJumpHorizontalAssist = 4.5f;
 
-    [Header("Anime Flight & Vampire Levitation (Hold Space or Press Q/Tab in Air)")]
-    public float flightMaxMana = 5.5f;
-    public float flightGroundRegenRate = 3.2f;
-    public float flightHoverDrainRate = 0.55f;
-    public float flightMoveDrainRate = 1.0f;
+    [Header("Anime Flight & Infinite Hover (Press Q to Toggle)")]
+    public float flightMaxMana = 6.0f;
+    public float flightGroundRegenRate = 3.5f;
+    public float flightHoverRegenRate = 0.45f;
+    public float flightMoveDrainRate = 0.55f;
     public float flightMoveSpeed = 13.5f;
     public float flightAcceleration = 55f;
     public float flightHoverBobAmplitude = 0.35f;
@@ -111,7 +111,6 @@ public class Karlson2DController : MonoBehaviour
     private bool isChargingSuperJump;
     private float superJumpCharge;
     private bool isSuperJumping;
-    private bool jumpHeld;
     private bool isFlying;
     private bool isFlightToggled;
     private float flightMana;
@@ -226,9 +225,8 @@ public class Karlson2DController : MonoBehaviour
 
         bool jumpPressed = kb.spaceKey.wasPressedThisFrame || (!isFlying && (kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame));
         bool jumpReleased = kb.spaceKey.wasReleasedThisFrame || (!isFlying && (kb.wKey.wasReleasedThisFrame || kb.upArrowKey.wasReleasedThisFrame));
-        jumpHeld = kb.spaceKey.isPressed;
 
-        if (jumpPressed)
+        if (jumpPressed && !isFlying)
             jumpBufferTimer = jumpBufferTime;
         else
             jumpBufferTimer -= Time.unscaledDeltaTime;
@@ -239,22 +237,34 @@ public class Karlson2DController : MonoBehaviour
         if (jumpReleased && rb.linearVelocity.y > 0f && !isSuperJumping && !isFlying)
             rb.linearVelocity = new Vector3(rb.linearVelocity.x, rb.linearVelocity.y * 0.5f, 0f);
 
-        // Toggle Free Flight in mid-air with Q or Tab (or hold Space while descending!)
-        bool flightTogglePressed = kb.qKey.wasPressedThisFrame || kb.tabKey.wasPressedThisFrame;
-        if (flightTogglePressed && !isGrounded && !isCleaveTimeStopped)
+        // Dedicated Q key toggles Flight & Infinite Hover cleanly (zero conflict with Space or W!)
+        if (kb.qKey.wasPressedThisFrame && !isCleaveTimeStopped)
         {
-            if (isFlying)
+            if (isFlightToggled || isFlying)
             {
                 isFlightToggled = false;
                 isFlying = false;
+                flightBoostTimer = 0f;
             }
-            else if (flightMana > 0.2f)
+            else
             {
                 isFlightToggled = true;
                 isFlying = true;
                 isGroundSlamming = false;
                 isWallSliding = false;
+                isSliding = false;
+                isCrouching = false;
+                col.height = defaultHeight;
+                col.center = defaultCenter;
                 if (animeJuice != null) animeJuice.SetGroundSlamming(false);
+
+                // If activated from the ground, smoothly lift off into a regal hover!
+                if (isGrounded)
+                {
+                    isGrounded = false;
+                    groundIgnoreTimer = 0.14f;
+                    rb.linearVelocity = new Vector3(rb.linearVelocity.x * 0.5f, 5.5f, 0f);
+                }
             }
         }
 
@@ -428,13 +438,6 @@ public class Karlson2DController : MonoBehaviour
                 else if (animeJuice != null)
                 {
                     animeJuice.OnLandSquash(lastAirVerticalVel);
-                    // Only trigger forward landing roll when landing hard WITH horizontal momentum (keeps roll natural & prevents stationary snap)
-                    if (lastAirVerticalVel < -16.5f && Mathf.Abs(rb.linearVelocity.x) > 3.5f)
-                    {
-                        float rollDir = Mathf.Sign(rb.linearVelocity.x);
-                        rb.linearVelocity = new Vector3(rollDir * Mathf.Max(Mathf.Abs(rb.linearVelocity.x), 9.0f), rb.linearVelocity.y, 0f);
-                        TriggerAnimSafe("HardLandTrigger");
-                    }
                 }
             }
         }
@@ -556,17 +559,20 @@ public class Karlson2DController : MonoBehaviour
             return;
         }
 
-        // Anime Free Flight: either toggled with Q/Tab in mid-air OR activated by holding Space while descending!
-        bool holdFlightCatch = !isGrounded && jumpHeld && !isCleaveTimeStopped && rb.linearVelocity.y <= 1.2f;
-        bool wantsFlight = !isGrounded && !isCleaveTimeStopped && flightMana > 0f && (isFlightToggled || holdFlightCatch);
-
-        if (wantsFlight)
+        // Dedicated Q Flight & Infinite Hover: NEVER cancelled by Cleave time-stop!
+        if (isFlightToggled && !isGrounded)
         {
             isFlying = true;
-            flightElapsed += Time.fixedDeltaTime;
-
-            // Cancel gravity completely during flight
+            // Cancel gravity completely while hovering/flying — including during Cleave time-stop so you never drop!
             rb.AddForce(-Physics.gravity, ForceMode.Acceleration);
+
+            if (isCleaveTimeStopped)
+            {
+                rb.linearVelocity = Vector3.zero;
+                return;
+            }
+
+            flightElapsed += Time.fixedDeltaTime;
 
             if (flightBoostTimer > 0f)
             {
@@ -577,25 +583,20 @@ public class Karlson2DController : MonoBehaviour
 
             Vector2 wishDir = new Vector2(moveInput, verticalInput);
             bool hasMoveInput = wishDir.sqrMagnitude > 0.04f;
-            float drain = hasMoveInput ? flightMoveDrainRate : flightHoverDrainRate;
-            flightMana = Mathf.Max(0f, flightMana - drain * Time.fixedDeltaTime);
 
-            if (flightMana <= 0f)
+            if (hasMoveInput && flightMana > 0f)
             {
-                isFlying = false;
-                isFlightToggled = false;
-                return;
-            }
-
-            if (hasMoveInput)
-            {
+                flightMana = Mathf.Max(0f, flightMana - flightMoveDrainRate * Time.fixedDeltaTime);
                 wishDir = wishDir.normalized;
                 Vector3 desiredVel = new Vector3(wishDir.x * flightMoveSpeed, wishDir.y * flightMoveSpeed, 0f);
                 rb.linearVelocity = Vector3.MoveTowards(rb.linearVelocity, desiredVel, flightAcceleration * Time.fixedDeltaTime);
             }
             else
             {
-                // Graceful upright vampire levitation with subtle hypnotic bob when no direction is held
+                // Infinite eerie hover! Zero mana drain (and gentle mana recovery) when hovering still!
+                if (!hasMoveInput)
+                    flightMana = Mathf.Min(flightMaxMana, flightMana + flightHoverRegenRate * Time.fixedDeltaTime);
+
                 float bobY = Mathf.Sin(flightElapsed * 4.2f) * flightHoverBobAmplitude;
                 Vector3 hoverVel = new Vector3(0f, bobY, 0f);
                 rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, hoverVel, Time.fixedDeltaTime * 9.5f);
