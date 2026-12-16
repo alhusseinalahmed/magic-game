@@ -5364,6 +5364,16 @@ MonoBehaviour:
   slamMaxSpeed: 44
   slamShockwaveRadius: 6
   slamShockwaveImpulse: 16
+  superJumpChargeTime: 0.6
+  superJumpMinCharge: 0.22
+  superJumpMinForce: 21.5
+  superJumpMaxForce: 31.5
+  superJumpHorizontalAssist: 4.5
+  hoverMaxDuration: 3.2
+  hoverGlideFallSpeed: 1.35
+  hoverBobAmplitude: 0.45
+  hoverMaxHorizontalSpeed: 10.5
+  hoverAirControlMultiplier: 0.85
   enableIdleSlowMo: 1
   idleTimeScale: 0.25
   timeScaleLerpSpeed: 12
@@ -9956,7 +9966,7 @@ MonoBehaviour:
   m_VolumeTrigger: {fileID: 0}
   m_VolumeFrameworkUpdateModeOption: 2
   m_RenderPostProcessing: 1
-  m_Antialiasing: 1
+  m_Antialiasing: 2
   m_AntialiasingQuality: 2
   m_StopNaN: 0
   m_Dithering: 1
@@ -10028,8 +10038,8 @@ Camera:
   m_TargetTexture: {fileID: 0}
   m_TargetDisplay: 0
   m_TargetEye: 3
-  m_HDR: 0
-  m_AllowMSAA: 0
+  m_HDR: 1
+  m_AllowMSAA: 1
   m_AllowDynamicResolution: 0
   m_ForceIntoRT: 0
   m_OcclusionCulling: 1
@@ -10070,7 +10080,7 @@ MonoBehaviour:
   lookAheadSmoothSpeed: 6
   speedZoomOut: 3
   speedThreshold: 12
-  baseFOV: 50
+  baseFOV: 35
   sprintFOVBoost: 6.5
   maxMovementTilt: 2.2
   tiltSmoothSpeed: 8
@@ -10109,6 +10119,11 @@ MonoBehaviour:
   cleaveAimChromatic: 0.22
   cleaveAimTint: {r: 0.82, g: 0.9, b: 1, a: 1}
   stateTransitionSpeed: 12
+  idleSlowMoVignette: 0.5
+  idleSlowMoSaturation: -30
+  idleSlowMoChromatic: 0.14
+  idleSlowMoTint: {r: 0.83, g: 0.9, b: 1, a: 1}
+  idleSlowMoVignetteColor: {r: 0.05, g: 0.09, b: 0.22, a: 1}
   sliceExposureSpike: 0.45
   sliceChromaticSpike: 0.65
   sliceLensWarp: -0.18
