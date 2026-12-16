@@ -5381,7 +5381,7 @@ MonoBehaviour:
   flightBoostDuration: 0.24
   flightBoostCooldown: 0.55
   flightBoostManaCost: 0.75
-  enableIdleSlowMo: 1
+  enableIdleSlowMo: 0
   idleTimeScale: 0.25
   timeScaleLerpSpeed: 12
   groundLayer:

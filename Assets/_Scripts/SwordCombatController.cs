@@ -195,12 +195,20 @@ public class SwordCombatController : MonoBehaviour
         // Materialize blade in hand
         MaterializeWeapon(flash: !weaponMaterialized);
 
-        // Drive Mixamo Upper-Body sword layer (or Procedural IK fallback!)
+        // Drive Mixamo Upper-Body sword layer with snappy CrossFade & weapon-specific speed (Katana fast / Greatsword weighty!)
         if (anim != null)
         {
             SetAnimBoolSafe("IsGreatsword", isHeavy);
+            SetAnimFloatSafe("SwordSpeedMult", isHeavy ? 0.92f : 1.32f);
             SetAnimIntSafe("SwordComboIndex", currentHit);
-            SetAnimTriggerSafe("SwordSlashTrigger");
+            if (hasMixamoSwordStates && anim.layerCount > 1)
+            {
+                anim.CrossFadeInFixedTime($"Sword Slash {currentHit + 1}", 0.025f, 1, 0f);
+            }
+            else
+            {
+                SetAnimTriggerSafe("SwordSlashTrigger");
+            }
         }
         if (animeJuice != null && !hasMixamoSwordStates)
         {
@@ -222,11 +230,21 @@ public class SwordCombatController : MonoBehaviour
             }
         }
 
-        // Play crisp weapon swing audio
+        // Sync slash arc, SFX, and hitbox to the exact arm-whip frame (~0.06s Katana / ~0.095s Greatsword)
+        float whipDelay = hasMixamoSwordStates ? (isHeavy ? 0.095f : 0.062f) : 0f;
+        StartCoroutine(ExecuteWhipSyncRoutine(whipDelay, facingSign, currentHit, isHeavy, isFinisher));
+    }
+
+    private IEnumerator ExecuteWhipSyncRoutine(float delay, float facingSign, int currentHit, bool isHeavy, bool isFinisher)
+    {
+        if (delay > 0.001f)
+            yield return new WaitForSeconds(delay);
+
+        // Play crisp weapon swing audio right on the whip!
         if (isHeavy) AnimeAudioManager.PlayGreatswordSwing(currentHit);
         else AnimeAudioManager.PlayKatanaSwing(currentHit);
 
-        // Spawn sweeping HDR curved anime blade arc!
+        // Spawn sweeping HDR curved anime blade arc in exact sync with the blade passing mid-swing!
         Vector3 slashCenter = transform.position + new Vector3(facingSign * (isHeavy ? 1.55f : 1.25f), 1.15f, 0f);
         StartCoroutine(SpawnSwordArcRoutine(slashCenter, facingSign, currentHit, isHeavy));
 
@@ -612,6 +630,12 @@ public class SwordCombatController : MonoBehaviour
     {
         foreach (var p in anim.parameters)
             if (p.name == param) { anim.SetBool(param, val); return; }
+    }
+
+    private void SetAnimFloatSafe(string param, float val)
+    {
+        foreach (var p in anim.parameters)
+            if (p.name == param) { anim.SetFloat(param, val); return; }
     }
 
     private void SetAnimIntSafe(string param, int val)

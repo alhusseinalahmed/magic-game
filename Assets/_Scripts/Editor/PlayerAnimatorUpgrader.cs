@@ -44,6 +44,7 @@ public static class PlayerAnimatorUpgrader
         EnsureParam(ctrl, "SwordSlashTrigger", AnimatorControllerParameterType.Trigger);
         EnsureParam(ctrl, "SwordComboIndex", AnimatorControllerParameterType.Int);
         EnsureParam(ctrl, "IsGreatsword", AnimatorControllerParameterType.Bool);
+        EnsureParam(ctrl, "SwordSpeedMult", AnimatorControllerParameterType.Float);
 
         // 2. Discover & configure any Mixamo FBX clips in Assets/_Animations/
         string[] fbxFiles = Directory.Exists(AnimDir)
@@ -58,9 +59,10 @@ public static class PlayerAnimatorUpgrader
         AnimationClip clipFlying = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, "flying", "flight");
         AnimationClip clipHit = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "hit reaction", "stomach hit", "reaction");
         AnimationClip clipDeath = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "death", "dying");
-        AnimationClip clipSword1 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "inward slash", "sword and shield slash", "melee attack horizontal");
-        AnimationClip clipSword2 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "outward slash", "backhand", "slash 2");
-        AnimationClip clipSword3 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "great sword slash", "greatsword slash", "downward", "jump attack");
+        // Trim dead Mixamo wind-up & slow stand-up recovery frames so every sword slash starts right at peak whip!
+        AnimationClip clipSword1 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 56f, 98f, "inward slash", "sword and shield slash", "melee attack horizontal");
+        AnimationClip clipSword2 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 45f, 82f, "outward slash", "backhand", "slash 2");
+        AnimationClip clipSword3 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 46f, 88f, "great sword slash", "greatsword slash", "downward", "jump attack");
 
         AnimatorStateMachine sm = ctrl.layers[0].stateMachine;
         AnimatorState idleState = FindStateExact(sm, "Idle") ?? FindStateByKeywords(sm, "idle");
@@ -315,15 +317,21 @@ public static class PlayerAnimatorUpgrader
                 AnimatorState s1 = GetOrCreateState(upperSm, "Sword Slash 1", c1, new Vector3(520f, 20f, 0f));
                 AnimatorState s2 = GetOrCreateState(upperSm, "Sword Slash 2", c2, new Vector3(520f, 120f, 0f));
                 AnimatorState s3 = GetOrCreateState(upperSm, "Sword Slash 3", c3, new Vector3(520f, 220f, 0f));
-                s1.speed = 1.65f;
-                s2.speed = 1.65f;
-                s3.speed = 1.35f;
+                s1.speed = 1.95f;
+                s2.speed = 1.90f;
+                s3.speed = 1.65f;
+                s1.speedParameterActive = true;
+                s1.speedParameter = "SwordSpeedMult";
+                s2.speedParameterActive = true;
+                s2.speedParameter = "SwordSpeedMult";
+                s3.speedParameterActive = true;
+                s3.speedParameter = "SwordSpeedMult";
 
                 foreach (var st in new[] { s1, s2, s3 })
                 {
                     foreach (var tr in st.transitions.ToArray())
                         st.RemoveTransition(tr);
-                    EnsureTransition(st, emptyUpper, 0.10f, true, exitTimeOverride: 0.78f);
+                    EnsureTransition(st, emptyUpper, 0.08f, true, exitTimeOverride: 0.84f);
                 }
 
                 foreach (var tr in upperSm.anyStateTransitions.ToArray())
@@ -332,13 +340,13 @@ public static class PlayerAnimatorUpgrader
                         upperSm.RemoveAnyStateTransition(tr);
                 }
 
-                EnsureAnyStateTransition(upperSm, s1, 0.04f,
+                EnsureAnyStateTransition(upperSm, s1, 0.025f,
                     (AnimatorConditionMode.If, "SwordSlashTrigger", 0f),
                     (AnimatorConditionMode.Equals, "SwordComboIndex", 0f));
-                EnsureAnyStateTransition(upperSm, s2, 0.04f,
+                EnsureAnyStateTransition(upperSm, s2, 0.025f,
                     (AnimatorConditionMode.If, "SwordSlashTrigger", 0f),
                     (AnimatorConditionMode.Equals, "SwordComboIndex", 1f));
-                EnsureAnyStateTransition(upperSm, s3, 0.05f,
+                EnsureAnyStateTransition(upperSm, s3, 0.03f,
                     (AnimatorConditionMode.If, "SwordSlashTrigger", 0f),
                     (AnimatorConditionMode.Equals, "SwordComboIndex", 2f));
 
@@ -370,6 +378,11 @@ public static class PlayerAnimatorUpgrader
 
     private static AnimationClip FindAndConfigureClip(string[] fbxFiles, Avatar refAvatar, bool loop, bool bakeXZ, params string[] keywords)
     {
+        return FindAndConfigureClip(fbxFiles, refAvatar, loop, bakeXZ, -1f, -1f, keywords);
+    }
+
+    private static AnimationClip FindAndConfigureClip(string[] fbxFiles, Avatar refAvatar, bool loop, bool bakeXZ, float trimStartFrame, float trimEndFrame, params string[] keywords)
+    {
         foreach (string rawPath in fbxFiles)
         {
             string assetPath = rawPath.Replace('\\', '/');
@@ -399,9 +412,17 @@ public static class PlayerAnimatorUpgrader
 
                 if (clips != null && clips.Length > 0)
                 {
+                    var defaults = importer.defaultClipAnimations;
                     for (int i = 0; i < clips.Length; i++)
                     {
-                        if (clips[i].loopTime != loop || !clips[i].lockRootRotation || !clips[i].lockRootHeightY || clips[i].lockRootPositionXZ != bakeXZ)
+                        float maxFrame = (defaults != null && i < defaults.Length) ? defaults[i].lastFrame : clips[i].lastFrame;
+                        float wantFirst = trimStartFrame >= 0f ? Mathf.Clamp(trimStartFrame, 0f, maxFrame - 5f) : clips[i].firstFrame;
+                        float wantLast = trimEndFrame > wantFirst ? Mathf.Clamp(trimEndFrame, wantFirst + 5f, maxFrame) : clips[i].lastFrame;
+
+                        if (clips[i].loopTime != loop || !clips[i].lockRootRotation || !clips[i].lockRootHeightY
+                            || clips[i].lockRootPositionXZ != bakeXZ
+                            || Mathf.Abs(clips[i].firstFrame - wantFirst) > 0.5f
+                            || Mathf.Abs(clips[i].lastFrame - wantLast) > 0.5f)
                         {
                             clips[i].loopTime = loop;
                             clips[i].lockRootRotation = true;
@@ -410,6 +431,8 @@ public static class PlayerAnimatorUpgrader
                             clips[i].keepOriginalOrientation = true;
                             clips[i].keepOriginalPositionY = true;
                             clips[i].keepOriginalPositionXZ = bakeXZ;
+                            clips[i].firstFrame = wantFirst;
+                            clips[i].lastFrame = wantLast;
                             changed = true;
                         }
                     }
