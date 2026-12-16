@@ -15,11 +15,12 @@ using UnityEngine.Rendering;
 public class UnarmedCombatController : MonoBehaviour
 {
     [Header("Combo & Click-Speed Barrage Scaling")]
-    public float basePunchCooldown = 0.21f;
-    public float maxBarrageCooldown = 0.068f; // ~14.7 punches/sec cap!
-    public float barrageHeatPerClick = 0.24f;
-    public float barrageDecayRate = 1.45f;
-    public float barrageSpamWindow = 0.34f;
+    public float basePunchCooldown = 0.20f;
+    public float maxBarrageCooldown = 0.048f; // ~20.8 punches/sec Overdrive Barrage cap!
+    public float maxBarrageAnimSpeed = 5.2f;  // Blazing 5.2x Saitama punch animation blur!
+    public float barrageHeatPerClick = 0.22f;
+    public float barrageDecayRate = 1.35f;
+    public float barrageSpamWindow = 0.38f;
     public float comboResetWindow = 0.78f;
     public float fightStanceIdleDuration = 2.6f;
 
@@ -28,13 +29,13 @@ public class UnarmedCombatController : MonoBehaviour
     public float maxSeriousChargeTime = 0.65f;
 
     [Header("Hitbox & Shockwave Reach")]
-    public float normalPunchReach = 2.65f;
-    public float normalPunchRadius = 1.65f;
-    public float seriousCannonRange = 14.5f;
-    public float seriousCannonWidth = 3.4f;
+    public float normalPunchReach = 2.75f;
+    public float normalPunchRadius = 1.75f;
+    public float seriousCannonRange = 16.5f;
+    public float seriousCannonWidth = 3.8f;
 
     public float BarrageHeat => barrageHeat;
-    public float PunchSpeedMultiplier => Mathf.Lerp(1.0f, 3.15f, barrageHeat);
+    public float PunchSpeedMultiplier => Mathf.Lerp(1.0f, maxBarrageAnimSpeed, barrageHeat);
     public bool IsChargingSeriousPunch => isChargingSerious;
     public float SeriousCharge01 => seriousCharge01;
     public bool IsInBarrage => barrageHeat >= 0.32f;
@@ -258,19 +259,19 @@ public class UnarmedCombatController : MonoBehaviour
             punchCooldownTimer = Mathf.Lerp(basePunchCooldown, maxBarrageCooldown, barrageHeat);
         }
 
-        // Drive Mixamo Upper-Body Boxing Layer with dynamic click-speed multiplier!
+        // Drive Mixamo Upper-Body Boxing Layer with dynamic click-speed multiplier (up to 5.2x Saitama blur!)
         if (anim != null)
         {
             float speedMult = isSerious
-                ? (inBarrage ? 1.85f : 1.15f)
-                : Mathf.Lerp(1.05f, 3.15f, barrageHeat);
+                ? (inBarrage ? 2.4f : 1.25f)
+                : Mathf.Lerp(1.1f, maxBarrageAnimSpeed, barrageHeat);
             SetAnimFloatSafe("PunchSpeedMult", speedMult);
             SetAnimIntSafe("PunchIndex", punchKind);
 
             if (hasMixamoPunchStates && anim.layerCount > 1)
             {
                 string stateName = $"Punch {punchKind + 1}";
-                anim.CrossFadeInFixedTime(stateName, inBarrage ? 0.015f : 0.025f, 1, 0f);
+                anim.CrossFadeInFixedTime(stateName, inBarrage ? 0.012f : 0.025f, 1, 0f);
             }
             else
             {
@@ -502,45 +503,110 @@ public class UnarmedCombatController : MonoBehaviour
     {
         Quaternion dirRot = Quaternion.LookRotation(punchDir);
         Color ringCol = isUppercut
-            ? new Color(5.5f, 3.6f, 0.9f, 1f)
-            : Color.Lerp(new Color(4.5f, 4.8f, 5.5f, 1f), new Color(6.5f, 2.8f, 0.6f, 1f), barrageHeat);
+            ? new Color(6.5f, 4.2f, 1.0f, 1f)
+            : Color.Lerp(new Color(5.2f, 5.4f, 6.2f, 1f), new Color(7f, 3.0f, 0.55f, 1f), barrageHeat);
 
-        // Pressurized air-pop shock ring snapping right off the knuckles!
+        // Pressurized air-pop shock ring + bright knuckle star-flare + flash light!
         AnimeVFXLibrary.SpawnKineticRing(
             origin,
             dirRot,
             ringCol,
-            0.18f,
-            isUppercut ? 2.9f : Mathf.Lerp(1.6f, 2.4f, barrageHeat),
-            0.16f
+            0.20f,
+            isUppercut ? 3.4f : Mathf.Lerp(1.85f, 2.95f, barrageHeat),
+            0.18f
+        );
+        AnimeVFXLibrary.SpawnImpactFlare(
+            origin + Vector3.back * 0.3f,
+            new Color(6.5f, 6.2f, 5.2f, 1f),
+            ringCol,
+            isUppercut ? 2.6f : Mathf.Lerp(1.55f, 2.35f, barrageHeat),
+            0.14f,
+            withDistortionRing: isUppercut || barrageHeat > 0.55f
+        );
+        AnimeVFXLibrary.SpawnFlashLight(
+            origin + Vector3.back * 0.45f,
+            isUppercut ? new Color(1f, 0.72f, 0.25f) : Color.Lerp(new Color(0.9f, 0.94f, 1f), new Color(1f, 0.55f, 0.16f), barrageHeat),
+            Mathf.Lerp(5.5f, 9.5f, barrageHeat),
+            6.5f,
+            0.12f
         );
 
-        // During rapid LMB spam, erupt One Punch Man "Consecutive Normal Punches" multi-fist blur streaks!
+        // During rapid LMB spam, erupt One Punch Man "Consecutive Normal Punches" overlapping multi-fist streaks & rings!
         if (inBarrage)
         {
-            int ghostFists = barrageHeat > 0.72f ? 3 : 2;
+            int ghostFists = barrageHeat > 0.75f ? 4 : 3;
             for (int i = 0; i < ghostFists; i++)
             {
                 Vector3 offset = new Vector3(
-                    facingSign * Random.Range(0.25f, 1.55f),
-                    Random.Range(-0.48f, 0.58f),
-                    Random.Range(-0.35f, -0.1f)
+                    facingSign * Random.Range(0.20f, 1.95f),
+                    Random.Range(-0.62f, 0.72f),
+                    Random.Range(-0.38f, -0.08f)
                 );
                 AnimeVFXLibrary.SpawnKineticRing(
                     origin + offset,
                     dirRot,
-                    new Color(6.5f, 4.6f, 1.6f, 0.9f),
-                    0.12f,
-                    Random.Range(0.75f, 1.35f),
-                    0.11f
+                    new Color(7f, 4.8f, 1.5f, 0.95f),
+                    0.14f,
+                    Random.Range(0.85f, 1.65f),
+                    0.12f
                 );
+                StartCoroutine(SpawnPhantomFistStreakRoutine(origin + offset - punchDir * 0.85f, origin + offset + punchDir * (1.25f + barrageHeat * 0.95f)));
             }
-            SpawnBarrageWindNeedles(origin, punchDir, 10 + Mathf.RoundToInt(barrageHeat * 14f), 14f + barrageHeat * 14f);
+            SpawnBarrageWindNeedles(origin, punchDir, 14 + Mathf.RoundToInt(barrageHeat * 18f), 16f + barrageHeat * 18f);
         }
         else
         {
-            SpawnBarrageWindNeedles(origin, punchDir, isUppercut ? 20 : 12, isUppercut ? 18f : 14f);
+            StartCoroutine(SpawnPhantomFistStreakRoutine(origin - punchDir * 0.65f, origin + punchDir * (isUppercut ? 2.1f : 1.55f)));
+            SpawnBarrageWindNeedles(origin, punchDir, isUppercut ? 26 : 16, isUppercut ? 22f : 16f);
         }
+    }
+
+    /// <summary>
+    /// Spawns a razor-fast glowing HDR anime fist-thrust streak (creates the iconic OPM multi-fist blur!).
+    /// </summary>
+    private IEnumerator SpawnPhantomFistStreakRoutine(Vector3 startPos, Vector3 endPos)
+    {
+        GameObject obj = new GameObject("OPMPhantomFistStreak");
+        LineRenderer lr = obj.AddComponent<LineRenderer>();
+        Material mat = AnimeVFXLibrary.CreateEnergySlashMaterial(
+            new Color(6.5f, 6.0f, 4.8f, 1f),
+            new Color(7.0f, 2.4f, 0.35f, 1f),
+            new Vector2(4.0f, 1.8f),
+            new Vector2(-12f, 0.3f),
+            0.34f,
+            0.65f,
+            0.14f
+        );
+        lr.sharedMaterial = mat;
+        lr.positionCount = 2;
+        lr.widthCurve = new AnimationCurve(new Keyframe(0f, 0.08f), new Keyframe(0.75f, 1f), new Keyframe(1f, 0.35f));
+        lr.widthMultiplier = Mathf.Lerp(0.32f, 0.56f, barrageHeat);
+        lr.alignment = LineAlignment.View;
+        lr.shadowCastingMode = ShadowCastingMode.Off;
+        lr.receiveShadows = false;
+        lr.useWorldSpace = true;
+        lr.sortingOrder = 27;
+
+        Vector3 sVis = startPos + Vector3.back * 0.45f;
+        Vector3 eVis = endPos + Vector3.back * 0.45f;
+        lr.SetPosition(0, sVis);
+        lr.SetPosition(1, eVis);
+
+        float dur = 0.095f;
+        float elapsed = 0f;
+        while (elapsed < dur)
+        {
+            float t = elapsed / dur;
+            float fade = 1f - (t * t);
+            lr.startColor = new Color(1f, 1f, 1f, fade);
+            lr.endColor = new Color(1f, 1f, 1f, fade);
+            lr.SetPosition(0, Vector3.Lerp(sVis, eVis, t * 0.65f));
+            elapsed += Time.unscaledDeltaTime;
+            yield return null;
+        }
+
+        Destroy(mat);
+        Destroy(obj);
     }
 
     private IEnumerator SpawnSeriousAirCannonRoutine(Vector3 origin, float facingSign, float power)
@@ -590,17 +656,17 @@ public class UnarmedCombatController : MonoBehaviour
             float eased = 1f - Mathf.Pow(1f - t, 3f);
             float fade = 1f - (t * t);
 
-            // Spawn 3 staggered expanding Mach-cone rings racing ahead of the fist!
-            if (ringsSpawned < 3 && eased >= ringsSpawned * 0.28f)
+            // Spawn 5 staggered expanding Mach-cone rings racing ahead of the fist!
+            if (ringsSpawned < 5 && eased >= ringsSpawned * 0.18f)
             {
-                Vector3 ringPos = origin + dir * (range * (0.12f + ringsSpawned * 0.30f));
+                Vector3 ringPos = origin + dir * (range * (0.08f + ringsSpawned * 0.21f));
                 AnimeVFXLibrary.SpawnKineticRing(
                     ringPos,
                     dirRot,
-                    new Color(6.5f, 5.2f, 2.2f, 1f),
+                    ringsSpawned % 2 == 0 ? new Color(7f, 5.6f, 2.2f, 1f) : new Color(6.5f, 2.2f, 0.45f, 1f),
                     0.45f,
-                    (3.4f + ringsSpawned * 1.45f) * power,
-                    0.28f
+                    (3.4f + ringsSpawned * 1.35f) * power,
+                    0.30f
                 );
                 ringsSpawned++;
             }

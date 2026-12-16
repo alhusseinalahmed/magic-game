@@ -860,32 +860,101 @@ public class AnimeCharacterJuice : MonoBehaviour
     public void OnFlightBoostDash(Vector3 boostDir)
     {
         Vector3 dir = boostDir.sqrMagnitude > 0.01f ? boostDir.normalized : transform.forward;
-        scaleOffset = new Vector3(-0.22f, 0.14f, 0.28f);
+        scaleOffset = new Vector3(-0.30f, 0.16f, 0.42f);
         scaleVelocity = Vector3.zero;
 
         Vector3 origin = transform.position + Vector3.up * 1.0f;
-        if (smoothCam != null)
-            smoothCam.TriggerSlashImpact(dir, 0.34f);
 
-        AnimeAudioManager.PlaySuperJumpLaunch(0.55f);
-        AnimeVFXLibrary.SpawnKineticRing(
-            origin,
-            Quaternion.LookRotation(dir),
-            new Color(3.8f, 0.45f, 1.45f, 1f),
-            0.35f,
-            3.4f,
-            0.24f
-        );
+        // Cinematic lag-then-catchup camera + wide FOV surge + Post-FX speed warp!
+        if (smoothCam != null)
+            smoothCam.TriggerFlightBoostCamera(dir, 0.46f);
+        if (postFX != null)
+            postFX.TriggerAardImpact(1.05f);
+
+        // Supersonic sonic-boom audio + environmental meadow/tree/cloud shockwave!
+        AnimeAudioManager.PlaySuperJumpLaunch(1.0f);
+        AnimeAudioManager.PlaySeriousPunchBoom();
+        AnimeVFXLibrary.TriggerGrassWave(origin, 0.5f, 22f, 0.54f, 2.25f, 5.0f, dir.x);
+        AnimeVFXLibrary.TriggerSkyCloudShock(dir.x, 0.85f, 2.8f);
+        AnimeBloodFX.SpawnTreeLeafBurst(origin, dir, 12f, 1.45f);
+
+        // Explosive Mach-cone rings + HDR star-flare + screen-space distortion burst!
+        Quaternion dirRot = Quaternion.LookRotation(dir);
+        AnimeVFXLibrary.SpawnKineticRing(origin, dirRot, new Color(6.5f, 1.4f, 4.5f, 1f), 0.4f, 5.2f, 0.34f);
+        AnimeVFXLibrary.SpawnKineticRing(origin + dir * 0.9f, dirRot, new Color(4.5f, 5.5f, 7.0f, 1f), 0.25f, 3.8f, 0.26f);
         AnimeVFXLibrary.SpawnImpactFlare(
-            origin + Vector3.back * 0.3f,
-            new Color(5.5f, 2.5f, 4.5f, 1f),
-            new Color(4.5f, 0.35f, 1.6f, 1f),
-            2.4f,
-            0.2f,
+            origin + Vector3.back * 0.35f,
+            new Color(7f, 5.5f, 6.8f, 1f),
+            new Color(5.8f, 0.45f, 2.6f, 1f),
+            4.2f,
+            0.30f,
             withDistortionRing: true
         );
-        AnimeVFXLibrary.SpawnFlashLight(origin + Vector3.back * 0.5f, new Color(0.95f, 0.22f, 0.65f), 9f, 8.5f, 0.22f);
-        SpawnAfterimageGhost(new Color(3.6f, 0.3f, 1.1f, 1f));
+        AnimeVFXLibrary.SpawnFlashLight(origin + Vector3.back * 0.6f, new Color(1f, 0.28f, 0.78f), 14f, 14f, 0.32f);
+
+        SpawnFlightBoostJetNeedles(origin, -dir);
+        StartCoroutine(SupersonicBoostTrailRoutine(dir));
+    }
+
+    private void SpawnFlightBoostJetNeedles(Vector3 origin, Vector3 backDir)
+    {
+        GameObject fx = new GameObject("FlightBoostSonicNeedles");
+        fx.transform.position = origin + Vector3.back * 0.25f;
+        fx.transform.rotation = Quaternion.LookRotation(backDir);
+
+        ParticleSystem ps = fx.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        var main = ps.main;
+        main.playOnAwake = false;
+        main.loop = false;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.22f, 0.50f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(14f, 36f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.32f);
+        main.startColor = new ParticleSystem.MinMaxGradient(
+            Color.white,
+            new Color(1f, 0.25f, 0.78f, 1f)
+        );
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+        var em = ps.emission;
+        em.enabled = false;
+
+        var sh = ps.shape;
+        sh.shapeType = ParticleSystemShapeType.Cone;
+        sh.angle = 24f;
+        sh.radius = 0.45f;
+
+        var ren = ps.GetComponent<ParticleSystemRenderer>();
+        ren.renderMode = ParticleSystemRenderMode.Stretch;
+        ren.velocityScale = 0.09f;
+        ren.lengthScale = 3.6f;
+        ren.sharedMaterial = AnimeVFXLibrary.SparkNeedleMat;
+        ren.sortingOrder = 26;
+
+        ps.Emit(52);
+        Destroy(fx, 0.9f);
+    }
+
+    private System.Collections.IEnumerator SupersonicBoostTrailRoutine(Vector3 dir)
+    {
+        Quaternion dirRot = Quaternion.LookRotation(dir);
+        for (int i = 0; i < 8; i++)
+        {
+            SpawnAfterimageGhost(i % 2 == 0 ? new Color(4.2f, 0.35f, 1.55f, 1f) : new Color(2.5f, 4.5f, 7.0f, 1f));
+            if (i == 2 || i == 5)
+            {
+                AnimeVFXLibrary.SpawnKineticRing(
+                    transform.position + Vector3.up * 1.0f,
+                    dirRot,
+                    new Color(4.5f, 0.8f, 3.2f, 1f),
+                    0.25f,
+                    3.2f,
+                    0.22f
+                );
+            }
+            yield return new WaitForSecondsRealtime(0.042f);
+        }
     }
 
     public void SetSuperJumpCharge(bool charging, float charge01)

@@ -50,6 +50,9 @@ public class SmoothCamera25D : MonoBehaviour
     private bool isCleaveAiming;
     private float killZoomPunchZ;
     private float killZoomPunchFOV;
+    private float boostLagTimer;
+    private float boostFOVBoost;
+    private float boostPullbackZ;
 
     private void Awake()
     {
@@ -91,11 +94,14 @@ public class SmoothCamera25D : MonoBehaviour
         currentCleaveZoomZ = Mathf.Lerp(currentCleaveZoomZ, desiredCleaveZoom, dt * cleaveZoomSpeed);
         killZoomPunchZ = Mathf.Lerp(killZoomPunchZ, 0f, dt * 7.5f);
         killZoomPunchFOV = Mathf.Lerp(killZoomPunchFOV, 0f, dt * 7.5f);
+        if (boostLagTimer > 0f) boostLagTimer = Mathf.Max(0f, boostLagTimer - dt);
+        boostFOVBoost = Mathf.Lerp(boostFOVBoost, 0f, dt * 4.2f);
+        boostPullbackZ = Mathf.Lerp(boostPullbackZ, 0f, dt * 3.8f);
 
         // 3. Dynamic Field of View
         if (cam != null)
         {
-            float targetFOV = baseFOV + (sprintFOVBoost * speedRatio) + (isCleaveAiming ? cleaveAimFOVDelta : 0f) + killZoomPunchFOV;
+            float targetFOV = baseFOV + (sprintFOVBoost * speedRatio) + (isCleaveAiming ? cleaveAimFOVDelta : 0f) + killZoomPunchFOV + boostFOVBoost;
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFOV, dt * 10f);
         }
 
@@ -105,11 +111,11 @@ public class SmoothCamera25D : MonoBehaviour
             : 0f;
         currentTiltAngle = Mathf.Lerp(currentTiltAngle, desiredTilt, dt * tiltSmoothSpeed);
 
-        // 5. Smooth follow position
+        // 5. Smooth follow position (elastic cinematic lag during supersonic Flight Boost so player blasts ahead before camera catches up!)
         Vector3 desiredPos = new Vector3(
             target.position.x + baseOffset.x + currentLookAheadX,
             target.position.y + baseOffset.y,
-            baseOffset.z + currentSpeedZoomZ + currentCleaveZoomZ + killZoomPunchZ
+            baseOffset.z + currentSpeedZoomZ + currentCleaveZoomZ + killZoomPunchZ + boostPullbackZ
         );
 
         if (clampToBounds)
@@ -118,8 +124,9 @@ public class SmoothCamera25D : MonoBehaviour
             desiredPos.y = Mathf.Clamp(desiredPos.y, minXY.y, maxXY.y);
         }
 
-        float smoothX = Mathf.SmoothDamp(transform.position.x, desiredPos.x, ref currentVelocity.x, horizontalSmoothTime, Mathf.Infinity, dt);
-        float smoothY = Mathf.SmoothDamp(transform.position.y, desiredPos.y, ref currentVelocity.y, verticalSmoothTime, Mathf.Infinity, dt);
+        float lagFactor = boostLagTimer > 0f ? 2.85f : 1f;
+        float smoothX = Mathf.SmoothDamp(transform.position.x, desiredPos.x, ref currentVelocity.x, horizontalSmoothTime * lagFactor, Mathf.Infinity, dt);
+        float smoothY = Mathf.SmoothDamp(transform.position.y, desiredPos.y, ref currentVelocity.y, verticalSmoothTime * lagFactor, Mathf.Infinity, dt);
 
         // 6. Recover directional slash kickback
         currentKickOffset = Vector3.Lerp(currentKickOffset, Vector3.zero, dt * directionalKickRecovery);
@@ -168,5 +175,17 @@ public class SmoothCamera25D : MonoBehaviour
         TriggerSlashImpact(slashDirection, Mathf.Clamp01(0.55f * clamped));
         killZoomPunchZ = Mathf.Min(2.4f, killZoomPunchZ + 1.45f * clamped);
         killZoomPunchFOV = Mathf.Max(-8.5f, killZoomPunchFOV - 4.8f * clamped);
+    }
+
+    /// <summary>
+    /// Cinematic supersonic Flight Boost camera: widens FOV, pulls back, kicks opposite to launch,
+    /// and introduces elastic follow-lag so the player rockets ahead before the camera catches up!
+    /// </summary>
+    public void TriggerFlightBoostCamera(Vector3 boostDirection, float lagDuration = 0.44f)
+    {
+        TriggerSlashImpact(-boostDirection, 0.62f);
+        boostLagTimer = Mathf.Max(boostLagTimer, lagDuration);
+        boostFOVBoost = 13.5f;
+        boostPullbackZ = -2.6f;
     }
 }

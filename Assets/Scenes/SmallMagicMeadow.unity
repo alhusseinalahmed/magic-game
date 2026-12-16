@@ -5377,9 +5377,9 @@ MonoBehaviour:
   flightMoveSpeed: 13.5
   flightAcceleration: 55
   flightHoverBobAmplitude: 0.35
-  flightBoostSpeed: 24
-  flightBoostDuration: 0.24
-  flightBoostCooldown: 0.55
+  flightBoostSpeed: 46
+  flightBoostDuration: 0.38
+  flightBoostCooldown: 0.65
   flightBoostManaCost: 0.75
   enableIdleSlowMo: 0
   idleTimeScale: 0.25
@@ -5562,18 +5562,19 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UnarmedCombatController
   basePunchCooldown: 0.21
-  maxBarrageCooldown: 0.068
+  maxBarrageCooldown: 0.048
+  maxBarrageAnimSpeed: 5.2
   barrageHeatPerClick: 0.24
   barrageDecayRate: 1.45
-  barrageSpamWindow: 0.34
+  barrageSpamWindow: 0.38
   comboResetWindow: 0.78
   fightStanceIdleDuration: 2.6
   holdChargeThreshold: 0.28
   maxSeriousChargeTime: 0.65
   normalPunchReach: 2.65
   normalPunchRadius: 1.65
-  seriousCannonRange: 14.5
-  seriousCannonWidth: 3.4
+  seriousCannonRange: 16.5
+  seriousCannonWidth: 3.8
 --- !u!1 &611195994
 GameObject:
   m_ObjectHideFlags: 0

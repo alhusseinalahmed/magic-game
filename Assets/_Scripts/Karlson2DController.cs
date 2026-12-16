@@ -52,9 +52,9 @@ public class Karlson2DController : MonoBehaviour
     public float flightMoveSpeed = 13.5f;
     public float flightAcceleration = 55f;
     public float flightHoverBobAmplitude = 0.35f;
-    public float flightBoostSpeed = 24f;
-    public float flightBoostDuration = 0.24f;
-    public float flightBoostCooldown = 0.55f;
+    public float flightBoostSpeed = 46f;
+    public float flightBoostDuration = 0.38f;
+    public float flightBoostCooldown = 0.65f;
     public float flightBoostManaCost = 0.75f;
 
     [Header("Karlson 2D Idle Slow-Mo")]
@@ -118,6 +118,7 @@ public class Karlson2DController : MonoBehaviour
     private float flightBoostTimer;
     private float flightBoostCooldownTimer;
     private Vector2 flightBoostDir;
+    private float smoothedAnimFlightSpeed;
     private bool isIdleSlowMoActive;
     private float idleSlowMoSettleTimer;
     private PostFXJuiceController postFX;
@@ -577,7 +578,10 @@ public class Karlson2DController : MonoBehaviour
             if (flightBoostTimer > 0f)
             {
                 flightBoostTimer -= Time.fixedDeltaTime;
-                rb.linearVelocity = new Vector3(flightBoostDir.x * flightBoostSpeed, flightBoostDir.y * flightBoostSpeed, 0f);
+                // Maintain explosive velocity during boost, easing gracefully at the very tail so momentum feels super fluid!
+                float boostT = Mathf.Clamp01(flightBoostTimer / Mathf.Max(0.01f, flightBoostDuration));
+                float curSpeed = Mathf.Lerp(flightMoveSpeed * 1.45f, flightBoostSpeed, Mathf.Pow(boostT, 0.45f));
+                rb.linearVelocity = new Vector3(flightBoostDir.x * curSpeed, flightBoostDir.y * curSpeed, 0f);
                 return;
             }
 
@@ -822,7 +826,14 @@ public class Karlson2DController : MonoBehaviour
             animator.SetBool("IsSliding", isSliding);
             SetAnimBoolSafe("IsCrouching", isCrouching && !isSliding && isGrounded);
             SetAnimBoolSafe("IsFlying", isFlying);
-            SetAnimFloatSafe("FlightSpeed", isFlying ? rb.linearVelocity.magnitude : 0f);
+
+            // Drive FlightSpeed from intentional steering/boost (0 when hovering still -> locks cleanly onto Male Dynamic Pose with ZERO flicker!)
+            bool hasFlightSteer = new Vector2(moveInput, verticalInput).sqrMagnitude > 0.04f || flightBoostTimer > 0f;
+            float targetAnimFlightSpeed = (isFlying && hasFlightSteer) ? rb.linearVelocity.magnitude : 0f;
+            smoothedAnimFlightSpeed = Mathf.Lerp(smoothedAnimFlightSpeed, targetAnimFlightSpeed, 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime));
+            if (!hasFlightSteer && smoothedAnimFlightSpeed < 0.2f) smoothedAnimFlightSpeed = 0f;
+            SetAnimFloatSafe("FlightSpeed", smoothedAnimFlightSpeed);
+
             SetAnimBoolSafe("IsChargingSuperJump", isChargingSuperJump);
             SetAnimBoolSafe("IsSuperJumping", isSuperJumping);
         }
