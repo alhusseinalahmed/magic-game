@@ -60,15 +60,17 @@ public static class PlayerAnimatorUpgrader
         AnimationClip clipFlying = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, "flying", "flight");
         AnimationClip clipHit = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "hit reaction", "stomach hit", "reaction");
         AnimationClip clipDeath = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "death", "dying");
-        // Trim dead Mixamo wind-up & slow stand-up recovery frames so every sword slash starts right at peak whip!
-        AnimationClip clipSwordIdle = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, bakeXZ: true, "great sword idle", "sword and shield idle", "sword idle");
-        AnimationClip clipSword1 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 24f, 58f, "sword and shield attack");
-        if (clipSword1 == null)
-            clipSword1 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 56f, 98f, "inward slash", "sword and shield slash");
-        AnimationClip clipSword2 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 45f, 82f, "outward slash", "backhand", "slash 2");
-        AnimationClip clipSword3 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 24f, 70f, "spin attack", "great sword slash", "greatsword slash");
-        if (clipSword3 == null)
-            clipSword3 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 46f, 88f, "jump attack");
+        // Pure 2-Handed Great Sword combo set (100% consistent 2H grip from Idle -> Hit 1 -> Mirrored Hit 2 -> High Spin Hit 3!)
+        AnimationClip clipSwordIdle = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, bakeXZ: true, "great sword idle", "sword idle");
+        AnimationClip clipGreatSlash = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 12f, 56f, "great sword slash");
+        AnimationClip clipHighSpin = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 14f, 78f, "great sword high spin", "high spin attack");
+        // Keep Great Sword Casting configured & trimmed cleanly too if needed later
+        FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 8f, 46f, "great sword casting");
+
+        AnimationClip clipSword1 = clipGreatSlash ?? FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 24f, 58f, "sword and shield attack");
+        AnimationClip clipSword2 = clipGreatSlash ?? FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 45f, 82f, "outward slash");
+        AnimationClip clipSword3 = clipHighSpin ?? FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 24f, 70f, "spin attack");
+        bool mirrorHit2 = clipGreatSlash != null;
 
         AnimatorStateMachine sm = ctrl.layers[0].stateMachine;
         AnimatorState idleState = FindStateExact(sm, "Idle") ?? FindStateByKeywords(sm, "idle");
@@ -341,9 +343,12 @@ public static class PlayerAnimatorUpgrader
                 AnimatorState s1 = GetOrCreateState(upperSm, "Sword Slash 1", c1, new Vector3(520f, 20f, 0f));
                 AnimatorState s2 = GetOrCreateState(upperSm, "Sword Slash 2", c2, new Vector3(520f, 120f, 0f));
                 AnimatorState s3 = GetOrCreateState(upperSm, "Sword Slash 3", c3, new Vector3(520f, 220f, 0f));
-                s1.speed = 1.85f;
-                s2.speed = 1.90f;
-                s3.speed = 1.75f;
+                s1.mirror = false;
+                s2.mirror = mirrorHit2;
+                s3.mirror = false;
+                s1.speed = 1.95f;
+                s2.speed = 2.05f;
+                s3.speed = 2.05f;
                 s1.speedParameterActive = true;
                 s1.speedParameter = "SwordSpeedMult";
                 s2.speedParameterActive = true;

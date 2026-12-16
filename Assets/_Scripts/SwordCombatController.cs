@@ -593,17 +593,17 @@ public class SwordCombatController : MonoBehaviour
         GameObject root = new GameObject("CrimsonKatana");
         root.transform.SetParent(parent, false);
 
-        // Wrapped hilt + pommel
-        AddSwordPart(root.transform, PrimitiveType.Cube, "Hilt", new Vector3(0f, -0.14f, 0f), new Vector3(0.042f, 0.30f, 0.048f), Quaternion.identity, matDarkMetal);
-        AddSwordPart(root.transform, PrimitiveType.Cube, "Pommel", new Vector3(0f, -0.30f, 0f), new Vector3(0.055f, 0.04f, 0.06f), Quaternion.identity, matBronze);
+        // Two-handed wrapped anime katana hilt + pommel so both hands grip cleanly!
+        AddSwordPart(root.transform, PrimitiveType.Cube, "Hilt", new Vector3(0f, -0.19f, 0f), new Vector3(0.044f, 0.40f, 0.050f), Quaternion.identity, matDarkMetal);
+        AddSwordPart(root.transform, PrimitiveType.Cube, "Pommel", new Vector3(0f, -0.40f, 0f), new Vector3(0.058f, 0.045f, 0.062f), Quaternion.identity, matBronze);
         // Ornate tsuba guard
-        AddSwordPart(root.transform, PrimitiveType.Cube, "Tsuba", new Vector3(0f, 0.02f, 0f), new Vector3(0.14f, 0.024f, 0.16f), Quaternion.Euler(0f, 45f, 0f), matBronze);
+        AddSwordPart(root.transform, PrimitiveType.Cube, "Tsuba", new Vector3(0f, 0.02f, 0f), new Vector3(0.15f, 0.026f, 0.17f), Quaternion.Euler(0f, 45f, 0f), matBronze);
         // Dark obsidian spine + slightly angled upper curve
-        AddSwordPart(root.transform, PrimitiveType.Cube, "BladeLower", new Vector3(0f, 0.46f, -0.008f), new Vector3(0.022f, 0.88f, 0.056f), Quaternion.identity, matDarkMetal);
-        AddSwordPart(root.transform, PrimitiveType.Cube, "BladeUpper", new Vector3(0f, 1.06f, -0.032f), new Vector3(0.018f, 0.42f, 0.048f), Quaternion.Euler(-5f, 0f, 0f), matDarkMetal);
+        AddSwordPart(root.transform, PrimitiveType.Cube, "BladeLower", new Vector3(0f, 0.48f, -0.008f), new Vector3(0.024f, 0.92f, 0.060f), Quaternion.identity, matDarkMetal);
+        AddSwordPart(root.transform, PrimitiveType.Cube, "BladeUpper", new Vector3(0f, 1.12f, -0.034f), new Vector3(0.020f, 0.46f, 0.050f), Quaternion.Euler(-5f, 0f, 0f), matDarkMetal);
         // Razor glowing crimson-gold cutting edge
-        AddSwordPart(root.transform, PrimitiveType.Cube, "GlowEdgeLower", new Vector3(0f, 0.47f, 0.024f), new Vector3(0.010f, 0.86f, 0.022f), Quaternion.identity, matKatanaGlow);
-        AddSwordPart(root.transform, PrimitiveType.Cube, "GlowEdgeUpper", new Vector3(0f, 1.09f, 0.002f), new Vector3(0.008f, 0.45f, 0.022f), Quaternion.Euler(-5f, 0f, 0f), matKatanaGlow);
+        AddSwordPart(root.transform, PrimitiveType.Cube, "GlowEdgeLower", new Vector3(0f, 0.49f, 0.026f), new Vector3(0.011f, 0.90f, 0.024f), Quaternion.identity, matKatanaGlow);
+        AddSwordPart(root.transform, PrimitiveType.Cube, "GlowEdgeUpper", new Vector3(0f, 1.15f, 0.002f), new Vector3(0.009f, 0.48f, 0.024f), Quaternion.Euler(-5f, 0f, 0f), matKatanaGlow);
 
         return root;
     }
