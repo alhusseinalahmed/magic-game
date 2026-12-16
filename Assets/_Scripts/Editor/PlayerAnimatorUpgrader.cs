@@ -53,9 +53,10 @@ public static class PlayerAnimatorUpgrader
         AnimationClip clipDynamicPose = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, "male dynamic pose", "dynamic pose");
         AnimationClip clipFloating = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, "floating", "treading water", "hover");
         AnimationClip clipFlying = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, "flying", "flight");
-        AnimationClip clipHit = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, "hit reaction", "stomach hit", "reaction");
-        AnimationClip clipRoll = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, "falling to roll", "hard landing", "roll");
-        AnimationClip clipDeath = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, "death", "dying");
+        AnimationClip clipHit = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "hit reaction", "stomach hit", "reaction");
+        // IMPORTANT: bakeXZ = false on Falling To Roll so Mixamo's 2.85m forward root travel is extracted instead of snapping back!
+        AnimationClip clipRoll = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: false, "falling to roll", "hard landing", "roll");
+        AnimationClip clipDeath = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "death", "dying");
 
         AnimatorStateMachine sm = ctrl.layers[0].stateMachine;
         AnimatorState idleState = FindStateExact(sm, "Idle") ?? FindStateByKeywords(sm, "idle");
@@ -210,8 +211,8 @@ public static class PlayerAnimatorUpgrader
             if (clipDynamicPose != null && clipFloating != null && clipFlying != null)
             {
                 flightTree.AddChild(clipDynamicPose, 0f);
-                flightTree.AddChild(clipFloating, 4.0f);
-                flightTree.AddChild(clipFlying, 9.5f);
+                flightTree.AddChild(clipFloating, 2.8f);
+                flightTree.AddChild(clipFlying, 6.5f);
                 wired.Add("Anime Flight BlendTree (Male Dynamic Pose -> Floating -> Flying)");
             }
             else
@@ -318,6 +319,11 @@ public static class PlayerAnimatorUpgrader
 
     private static AnimationClip FindAndConfigureClip(string[] fbxFiles, Avatar refAvatar, bool loop, params string[] keywords)
     {
+        return FindAndConfigureClip(fbxFiles, refAvatar, loop, bakeXZ: true, keywords);
+    }
+
+    private static AnimationClip FindAndConfigureClip(string[] fbxFiles, Avatar refAvatar, bool loop, bool bakeXZ, params string[] keywords)
+    {
         foreach (string rawPath in fbxFiles)
         {
             string assetPath = rawPath.Replace('\\', '/');
@@ -349,15 +355,15 @@ public static class PlayerAnimatorUpgrader
                 {
                     for (int i = 0; i < clips.Length; i++)
                     {
-                        if (clips[i].loopTime != loop || !clips[i].lockRootRotation || !clips[i].lockRootHeightY || !clips[i].lockRootPositionXZ)
+                        if (clips[i].loopTime != loop || !clips[i].lockRootRotation || !clips[i].lockRootHeightY || clips[i].lockRootPositionXZ != bakeXZ)
                         {
                             clips[i].loopTime = loop;
                             clips[i].lockRootRotation = true;
                             clips[i].lockRootHeightY = true;
-                            clips[i].lockRootPositionXZ = true;
+                            clips[i].lockRootPositionXZ = bakeXZ;
                             clips[i].keepOriginalOrientation = true;
                             clips[i].keepOriginalPositionY = true;
-                            clips[i].keepOriginalPositionXZ = true;
+                            clips[i].keepOriginalPositionXZ = bakeXZ;
                             changed = true;
                         }
                     }

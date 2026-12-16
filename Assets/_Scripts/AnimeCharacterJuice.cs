@@ -581,22 +581,26 @@ public class AnimeCharacterJuice : MonoBehaviour
         float targetSuperPose = superJumpPoseTimer > 0f ? 1f : 0f;
         superJumpPoseWeight = Mathf.Lerp(superJumpPoseWeight, targetSuperPose, 1f - Mathf.Exp(-(targetSuperPose > 0f ? 28f : 10f) * dt));
 
-        // Dynamic anime flight pitch: subtle lean on top of Mixamo's Anime Flight BlendTree (Male Dynamic Pose -> Floating -> Flying)
+        // Full 8-directional anime flight alignment: upright Male Dynamic Pose when hovering still,
+        // smoothly rotating head & body directly along the (vx, vy) flight vector as you fly!
         float targetFlightBank = 0f;
         if (isHoveringVFX)
         {
             float speedMag = currentFlightVel.magnitude;
-            if (speedMag > 1.8f)
+            float alignBlend = Mathf.InverseLerp(1.5f, 6.2f, speedMag);
+            if (alignBlend > 0.01f)
             {
-                float diveBonus = Mathf.Clamp(-currentFlightVel.y * 1.45f, -22f, 24f);
-                targetFlightBank = (isFlightBoostingVFX ? 16f : 6f) + diveBonus;
+                // Mixamo Flying points horizontally along local +Z; negative pitchX tilts head UP, positive pitchX tilts head DOWN
+                float angleDeg = Mathf.Atan2(currentFlightVel.y, Mathf.Max(0.15f, Mathf.Abs(currentFlightVel.x))) * Mathf.Rad2Deg;
+                float alignedPitch = Mathf.Clamp(-angleDeg, -82f, 75f);
+                targetFlightBank = Mathf.Lerp(-4f, alignedPitch, alignBlend);
             }
             else
             {
-                targetFlightBank = -4f; // Subtle eerie arch accentuating Male Dynamic Pose
+                targetFlightBank = -4f; // Subtle eerie arch accentuating Male Dynamic Pose hover
             }
         }
-        flightBankPitchCurrent = Mathf.Lerp(flightBankPitchCurrent, targetFlightBank, 1f - Mathf.Exp(-12f * dt));
+        flightBankPitchCurrent = Mathf.Lerp(flightBankPitchCurrent, targetFlightBank, 1f - Mathf.Exp(-16f * dt));
 
         if (isHoveringVFX && enableAfterimages && Time.timeScale >= 0.05f)
         {
@@ -1337,8 +1341,9 @@ public class AnimeCharacterJuice : MonoBehaviour
             float vx = playerRigidbody.linearVelocity.x;
             float vy = playerRigidbody.linearVelocity.y;
             float speedRatio = Mathf.Clamp(Mathf.Abs(vx) / 14f, 0f, 1f);
-            targetPitchX = speedRatio * maxRunLeanAngle;
-            targetPitchX += Mathf.Clamp(-vy / 16f, -1f, 1f) * maxAirPitchAngle * 0.45f;
+            targetPitchX = isHoveringVFX ? 0f : speedRatio * maxRunLeanAngle;
+            if (!isHoveringVFX)
+                targetPitchX += Mathf.Clamp(-vy / 16f, -1f, 1f) * maxAirPitchAngle * 0.45f;
         }
 
         currentPitchX = Mathf.Lerp(currentPitchX, targetPitchX, 1f - Mathf.Exp(-leanSmoothSpeed * dt));
@@ -1365,12 +1370,13 @@ public class AnimeCharacterJuice : MonoBehaviour
         Quaternion finalRot = Quaternion.Euler(0f, currentFacingY, 0f) * Quaternion.Euler(totalPitchX, 0f, 0f);
         transform.localRotation = finalRot;
 
-        // Rotate around hip center (pivotY = flipPivotHeight) during front-flip so character never dips into the floor!
-        if (isFlipping)
+        // Rotate around hip center (pivotY = flipPivotHeight) during front-flip AND angled flight so character rotates cleanly around torso center!
+        if (isFlipping || (isHoveringVFX && Mathf.Abs(flightBankPitchCurrent) > 5f))
         {
             Vector3 pivot = new Vector3(0f, flipPivotHeight, 0f);
             Vector3 rotatedPivot = finalRot * pivot;
-            transform.localPosition = baseLocalPos + (pivot - rotatedPivot);
+            Vector3 hoverBob = isHoveringVFX ? Vector3.up * (Mathf.Sin(Time.time * 4.5f) * 0.05f * hoverIKWeight) : Vector3.zero;
+            transform.localPosition = baseLocalPos + (pivot - rotatedPivot) + hoverBob;
         }
         else
         {

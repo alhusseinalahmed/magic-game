@@ -428,8 +428,13 @@ public class Karlson2DController : MonoBehaviour
                 else if (animeJuice != null)
                 {
                     animeJuice.OnLandSquash(lastAirVerticalVel);
-                    if (lastAirVerticalVel < -16.5f)
+                    // Only trigger forward landing roll when landing hard WITH horizontal momentum (keeps roll natural & prevents stationary snap)
+                    if (lastAirVerticalVel < -16.5f && Mathf.Abs(rb.linearVelocity.x) > 3.5f)
+                    {
+                        float rollDir = Mathf.Sign(rb.linearVelocity.x);
+                        rb.linearVelocity = new Vector3(rollDir * Mathf.Max(Mathf.Abs(rb.linearVelocity.x), 9.0f), rb.linearVelocity.y, 0f);
                         TriggerAnimSafe("HardLandTrigger");
+                    }
                 }
             }
         }
