@@ -44,12 +44,18 @@ public class Karlson2DController : MonoBehaviour
     public float superJumpMaxForce = 31.5f;
     public float superJumpHorizontalAssist = 4.5f;
 
-    [Header("Vampire Hover (Hold Space in Air)")]
-    public float hoverMaxDuration = 3.2f;
-    public float hoverGlideFallSpeed = 1.35f;
-    public float hoverBobAmplitude = 0.45f;
-    public float hoverMaxHorizontalSpeed = 10.5f;
-    public float hoverAirControlMultiplier = 0.85f;
+    [Header("Anime Flight & Vampire Levitation (Hold Space or Press Q/Tab in Air)")]
+    public float flightMaxMana = 5.5f;
+    public float flightGroundRegenRate = 3.2f;
+    public float flightHoverDrainRate = 0.55f;
+    public float flightMoveDrainRate = 1.0f;
+    public float flightMoveSpeed = 13.5f;
+    public float flightAcceleration = 55f;
+    public float flightHoverBobAmplitude = 0.35f;
+    public float flightBoostSpeed = 24f;
+    public float flightBoostDuration = 0.24f;
+    public float flightBoostCooldown = 0.55f;
+    public float flightBoostManaCost = 0.75f;
 
     [Header("Karlson 2D Idle Slow-Mo")]
     public bool enableIdleSlowMo = true;
@@ -70,8 +76,12 @@ public class Karlson2DController : MonoBehaviour
     public bool IsGroundSlamming => isGroundSlamming;
     public bool IsChargingSuperJump => isChargingSuperJump;
     public float SuperJumpCharge => superJumpCharge;
-    public bool IsHovering => isHovering;
-    public float HoverEnergyNormalized => hoverMaxDuration > 0.01f ? Mathf.Clamp01(hoverEnergyRemaining / hoverMaxDuration) : 0f;
+    public bool IsFlying => isFlying;
+    public bool IsFlightBoosting => flightBoostTimer > 0f;
+    public Vector2 FlightVelocity => isFlying ? new Vector2(rb != null ? rb.linearVelocity.x : 0f, rb != null ? rb.linearVelocity.y : 0f) : Vector2.zero;
+    public float FlightManaNormalized => flightMaxMana > 0.01f ? Mathf.Clamp01(flightMana / flightMaxMana) : 0f;
+    public bool IsHovering => isFlying;
+    public float HoverEnergyNormalized => FlightManaNormalized;
     public bool IsIdleSlowMoActive => isIdleSlowMoActive;
     public int WallDirection => wallDirection;
     public Vector3 WallContactPoint => wallContactPoint;
@@ -86,6 +96,7 @@ public class Karlson2DController : MonoBehaviour
     private Vector3 defaultCenter;
 
     private float moveInput;
+    private float verticalInput;
     private bool isGrounded;
     private bool isTouchingWall;
     private int wallDirection; // -1 = left wall, 1 = right wall
@@ -101,9 +112,13 @@ public class Karlson2DController : MonoBehaviour
     private float superJumpCharge;
     private bool isSuperJumping;
     private bool jumpHeld;
-    private bool isHovering;
-    private float hoverEnergyRemaining;
-    private float hoverElapsed;
+    private bool isFlying;
+    private bool isFlightToggled;
+    private float flightMana;
+    private float flightElapsed;
+    private float flightBoostTimer;
+    private float flightBoostCooldownTimer;
+    private Vector2 flightBoostDir;
     private bool isIdleSlowMoActive;
     private float idleSlowMoSettleTimer;
     private PostFXJuiceController postFX;
@@ -170,7 +185,12 @@ public class Karlson2DController : MonoBehaviour
         effectiveStandableMask = effectiveGroundMask | sliceableBit;
 
         airJumpsRemaining = maxAirJumps;
-        hoverEnergyRemaining = hoverMaxDuration;
+        flightMana = flightMaxMana;
+    }
+
+    public void RefillFlightMana(float normalizedAmount = 1f)
+    {
+        flightMana = Mathf.Clamp(flightMana + flightMaxMana * normalizedAmount, 0f, flightMaxMana);
     }
 
     private void OnCollisionStay(Collision collision)
@@ -200,9 +220,13 @@ public class Karlson2DController : MonoBehaviour
         float left = (kb.aKey.isPressed || kb.leftArrowKey.isPressed) ? 1f : 0f;
         moveInput = right - left;
 
-        bool jumpPressed = kb.spaceKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame;
-        bool jumpReleased = kb.spaceKey.wasReleasedThisFrame || kb.wKey.wasReleasedThisFrame || kb.upArrowKey.wasReleasedThisFrame;
-        jumpHeld = kb.spaceKey.isPressed || kb.wKey.isPressed || kb.upArrowKey.isPressed;
+        float up = (kb.wKey.isPressed || kb.upArrowKey.isPressed) ? 1f : 0f;
+        float down = (kb.sKey.isPressed || kb.downArrowKey.isPressed) ? 1f : 0f;
+        verticalInput = up - down;
+
+        bool jumpPressed = kb.spaceKey.wasPressedThisFrame || (!isFlying && (kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame));
+        bool jumpReleased = kb.spaceKey.wasReleasedThisFrame || (!isFlying && (kb.wKey.wasReleasedThisFrame || kb.upArrowKey.wasReleasedThisFrame));
+        jumpHeld = kb.spaceKey.isPressed;
 
         if (jumpPressed)
             jumpBufferTimer = jumpBufferTime;
@@ -212,16 +236,50 @@ public class Karlson2DController : MonoBehaviour
         if (isSuperJumping && (rb.linearVelocity.y <= 0f || isGrounded))
             isSuperJumping = false;
 
-        if (jumpReleased && rb.linearVelocity.y > 0f && !isSuperJumping)
+        if (jumpReleased && rb.linearVelocity.y > 0f && !isSuperJumping && !isFlying)
             rb.linearVelocity = new Vector3(rb.linearVelocity.x, rb.linearVelocity.y * 0.5f, 0f);
 
-        bool slamPressed = kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame;
+        // Toggle Free Flight in mid-air with Q or Tab (or hold Space while descending!)
+        bool flightTogglePressed = kb.qKey.wasPressedThisFrame || kb.tabKey.wasPressedThisFrame;
+        if (flightTogglePressed && !isGrounded && !isCleaveTimeStopped)
+        {
+            if (isFlying)
+            {
+                isFlightToggled = false;
+                isFlying = false;
+            }
+            else if (flightMana > 0.2f)
+            {
+                isFlightToggled = true;
+                isFlying = true;
+                isGroundSlamming = false;
+                isWallSliding = false;
+                if (animeJuice != null) animeJuice.SetGroundSlamming(false);
+            }
+        }
+
+        if (flightBoostCooldownTimer > 0f)
+            flightBoostCooldownTimer -= Time.unscaledDeltaTime;
+
+        // Shift while flying triggers explosive Crimson Flight Boost Dash!
+        bool boostPressed = kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame;
+        if (boostPressed && isFlying && flightBoostCooldownTimer <= 0f && flightMana >= flightBoostManaCost && !isCleaveTimeStopped)
+        {
+            StartFlightBoost();
+        }
+
+        // Rocket Ground-Slam: S/Down in air when NOT flying, OR C/Ctrl while flying to slam straight out of flight!
+        bool slamPressed = (!isFlying && (kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame))
+            || (isFlying && (kb.cKey.wasPressedThisFrame || kb.leftCtrlKey.wasPressedThisFrame));
         if (slamPressed && !isGrounded && !isWallSliding && !isGroundSlamming && !isCleaveTimeStopped)
         {
+            isFlightToggled = false;
+            isFlying = false;
+            flightBoostTimer = 0f;
             StartGroundSlam();
         }
 
-        // S / DownArrow in air triggers Rocket Ground-Slam; on ground it crouches/slides and charges Super Jump!
+        // S / DownArrow in air steers flight or triggers Ground-Slam; on ground it crouches/slides and charges Super Jump!
         bool crouchHeld = kb.leftCtrlKey.isPressed || kb.cKey.isPressed
             || (isGrounded && !isGroundSlamming && (kb.sKey.isPressed || kb.downArrowKey.isPressed));
         if (skidCooldownTimer > 0f)
@@ -231,6 +289,26 @@ public class Karlson2DController : MonoBehaviour
         UpdateSuperJumpCharge(crouchHeld);
         HandleKarlsonTimeScale();
         UpdateVisualsAndAnimations();
+    }
+
+    private void StartFlightBoost()
+    {
+        flightMana = Mathf.Max(0f, flightMana - flightBoostManaCost);
+        flightBoostTimer = flightBoostDuration;
+        flightBoostCooldownTimer = flightBoostCooldown;
+
+        Vector2 dir = new Vector2(moveInput, verticalInput);
+        if (dir.sqrMagnitude < 0.05f)
+            dir = new Vector2(currentFacingY >= 0f ? 1f : -1f, 0.1f);
+        flightBoostDir = dir.normalized;
+
+        if (Mathf.Abs(flightBoostDir.x) > 0.1f)
+            SetFacingDirection(flightBoostDir.x);
+
+        rb.linearVelocity = new Vector3(flightBoostDir.x * flightBoostSpeed, flightBoostDir.y * flightBoostSpeed, 0f);
+
+        if (animeJuice != null)
+            animeJuice.OnFlightBoostDash(new Vector3(flightBoostDir.x, flightBoostDir.y, 0f));
     }
 
     private void UpdateSuperJumpCharge(bool crouchHeld)
@@ -350,6 +428,8 @@ public class Karlson2DController : MonoBehaviour
                 else if (animeJuice != null)
                 {
                     animeJuice.OnLandSquash(lastAirVerticalVel);
+                    if (lastAirVerticalVel < -16.5f)
+                        TriggerAnimSafe("HardLandTrigger");
                 }
             }
         }
@@ -364,8 +444,10 @@ public class Karlson2DController : MonoBehaviour
         {
             coyoteTimer = coyoteTime;
             airJumpsRemaining = maxAirJumps;
-            hoverEnergyRemaining = hoverMaxDuration;
-            isHovering = false;
+            flightMana = Mathf.Min(flightMaxMana, flightMana + flightGroundRegenRate * Time.fixedDeltaTime);
+            isFlying = false;
+            isFlightToggled = false;
+            flightBoostTimer = 0f;
             wallCoyoteTimer = 0f;
             isWallSliding = false;
         }
@@ -405,13 +487,15 @@ public class Karlson2DController : MonoBehaviour
             wallCoyoteTimer -= Time.fixedDeltaTime;
         }
 
-        // Wall-slide engages when airborne, touching wall, descending, and not pushing hard away from the wall
+        // Wall-slide engages when airborne, touching wall, descending, not flying, and not pushing away
         bool pushingAway = Mathf.Abs(moveInput) > 0.25f && Mathf.Sign(moveInput) == -wallDirection;
-        isWallSliding = !isGrounded && isTouchingWall && rb.linearVelocity.y <= 0.6f && wallJumpLockTimer <= 0f && !pushingAway;
+        isWallSliding = !isGrounded && !isFlying && isTouchingWall && rb.linearVelocity.y <= 0.6f && wallJumpLockTimer <= 0f && !pushingAway;
     }
 
     private void ApplyMovement()
     {
+        if (isFlying) return; // Handled smoothly in 8 directions by ApplyWallSlideAndGravity
+
         float vx = rb.linearVelocity.x;
 
         if (isSliding)
@@ -422,12 +506,9 @@ public class Karlson2DController : MonoBehaviour
             return;
         }
 
-        float airMult = wallJumpLockTimer > 0f
-            ? airControlMultiplier * 0.18f
-            : (isHovering ? hoverAirControlMultiplier : airControlMultiplier);
+        float airMult = wallJumpLockTimer > 0f ? airControlMultiplier * 0.18f : airControlMultiplier;
         float accel = isGrounded ? moveAcceleration : moveAcceleration * airMult;
-        float targetMaxSpeed = isCrouching ? maxMoveSpeed * 0.45f
-            : (isHovering ? hoverMaxHorizontalSpeed : maxMoveSpeed);
+        float targetMaxSpeed = isCrouching ? maxMoveSpeed * 0.45f : maxMoveSpeed;
 
         if (Mathf.Abs(moveInput) > 0.01f)
         {
@@ -454,7 +535,8 @@ public class Karlson2DController : MonoBehaviour
     {
         if (isGroundSlamming)
         {
-            isHovering = false;
+            isFlying = false;
+            isFlightToggled = false;
             slamCurrentSpeed = Mathf.Min(slamMaxSpeed, slamCurrentSpeed + slamAcceleration * Time.fixedDeltaTime);
             rb.linearVelocity = new Vector3(rb.linearVelocity.x * 0.90f, -slamCurrentSpeed, 0f);
             return;
@@ -462,35 +544,63 @@ public class Karlson2DController : MonoBehaviour
 
         if (isWallSliding)
         {
-            isHovering = false;
+            isFlying = false;
+            isFlightToggled = false;
             if (rb.linearVelocity.y < -maxWallSlideSpeed)
                 rb.linearVelocity = new Vector3(rb.linearVelocity.x, -maxWallSlideSpeed, 0f);
             return;
         }
 
-        // Vampire Hover: hold Space while descending in mid-air to levitate & float gently downward!
-        bool canHover = !isGrounded && jumpHeld && !isCleaveTimeStopped
-            && hoverEnergyRemaining > 0f && rb.linearVelocity.y <= 0.85f;
-        if (canHover)
+        // Anime Free Flight: either toggled with Q/Tab in mid-air OR activated by holding Space while descending!
+        bool holdFlightCatch = !isGrounded && jumpHeld && !isCleaveTimeStopped && rb.linearVelocity.y <= 1.2f;
+        bool wantsFlight = !isGrounded && !isCleaveTimeStopped && flightMana > 0f && (isFlightToggled || holdFlightCatch);
+
+        if (wantsFlight)
         {
-            isHovering = true;
-            hoverElapsed += Time.fixedDeltaTime;
-            hoverEnergyRemaining = Mathf.Max(0f, hoverEnergyRemaining - Time.fixedDeltaTime);
+            isFlying = true;
+            flightElapsed += Time.fixedDeltaTime;
 
-            // Cancel gravity and smoothly catch into a hypnotic slow vampire glide with subtle bob
-            float bobVel = Mathf.Sin(hoverElapsed * 4.5f) * hoverBobAmplitude;
-            float targetY = -hoverGlideFallSpeed + bobVel;
-            float smoothY = Mathf.Lerp(rb.linearVelocity.y, targetY, Time.fixedDeltaTime * 11f);
-            float dampX = Mathf.Abs(moveInput) < 0.05f ? rb.linearVelocity.x * (1f - Time.fixedDeltaTime * 3.5f) : rb.linearVelocity.x;
-
-            // Cancel Unity default gravity while hovering so descent stays velvety slow
+            // Cancel gravity completely during flight
             rb.AddForce(-Physics.gravity, ForceMode.Acceleration);
-            rb.linearVelocity = new Vector3(dampX, smoothY, 0f);
+
+            if (flightBoostTimer > 0f)
+            {
+                flightBoostTimer -= Time.fixedDeltaTime;
+                rb.linearVelocity = new Vector3(flightBoostDir.x * flightBoostSpeed, flightBoostDir.y * flightBoostSpeed, 0f);
+                return;
+            }
+
+            Vector2 wishDir = new Vector2(moveInput, verticalInput);
+            bool hasMoveInput = wishDir.sqrMagnitude > 0.04f;
+            float drain = hasMoveInput ? flightMoveDrainRate : flightHoverDrainRate;
+            flightMana = Mathf.Max(0f, flightMana - drain * Time.fixedDeltaTime);
+
+            if (flightMana <= 0f)
+            {
+                isFlying = false;
+                isFlightToggled = false;
+                return;
+            }
+
+            if (hasMoveInput)
+            {
+                wishDir = wishDir.normalized;
+                Vector3 desiredVel = new Vector3(wishDir.x * flightMoveSpeed, wishDir.y * flightMoveSpeed, 0f);
+                rb.linearVelocity = Vector3.MoveTowards(rb.linearVelocity, desiredVel, flightAcceleration * Time.fixedDeltaTime);
+            }
+            else
+            {
+                // Graceful upright vampire levitation with subtle hypnotic bob when no direction is held
+                float bobY = Mathf.Sin(flightElapsed * 4.2f) * flightHoverBobAmplitude;
+                Vector3 hoverVel = new Vector3(0f, bobY, 0f);
+                rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, hoverVel, Time.fixedDeltaTime * 9.5f);
+            }
             return;
         }
 
-        isHovering = false;
-        hoverElapsed = 0f;
+        isFlying = false;
+        isFlightToggled = false;
+        flightElapsed = 0f;
 
         if (!isGrounded)
             rb.AddForce(Vector3.down * extraGravity, ForceMode.Acceleration);
@@ -519,8 +629,9 @@ public class Karlson2DController : MonoBehaviour
             wallJumpLockTimer = wallJumpControlLockTime;
             if (refreshAirJumpOnWallJump)
                 airJumpsRemaining = maxAirJumps;
-            hoverEnergyRemaining = hoverMaxDuration;
-            isHovering = false;
+            flightMana = Mathf.Min(flightMaxMana, flightMana + flightMaxMana * 0.5f);
+            isFlying = false;
+            isFlightToggled = false;
 
             vel.x = velocityImpulse.x;
             vel.y = velocityImpulse.y;
@@ -543,6 +654,7 @@ public class Karlson2DController : MonoBehaviour
             vel.x = velocityImpulse.x;
             vel.y = velocityImpulse.y;
             airJumpsRemaining = maxAirJumps;
+            TriggerAnimSafe("SuperJumpTrigger");
         }
         else
         {
@@ -682,7 +794,7 @@ public class Karlson2DController : MonoBehaviour
             animeJuice.SetCrouching(isCrouching && !isSliding && isGrounded);
             animeJuice.SetWallSliding(isWallSliding, wallDirection, wallContactPoint);
             animeJuice.SetGroundSlamming(isGroundSlamming);
-            animeJuice.SetVampireHover(isHovering);
+            animeJuice.SetFlightState(isFlying, FlightVelocity, IsFlightBoosting);
         }
         else if (visualRoot != null)
         {
@@ -702,7 +814,47 @@ public class Karlson2DController : MonoBehaviour
             animator.SetFloat("VerticalVel", rb.linearVelocity.y);
             animator.SetBool("IsGrounded", isGrounded);
             animator.SetBool("IsSliding", isSliding);
+            SetAnimBoolSafe("IsCrouching", isCrouching && !isSliding && isGrounded);
+            SetAnimBoolSafe("IsFlying", isFlying);
+            SetAnimFloatSafe("FlightSpeed", isFlying ? rb.linearVelocity.magnitude : 0f);
+            SetAnimBoolSafe("IsChargingSuperJump", isChargingSuperJump);
         }
+    }
+
+    private readonly System.Collections.Generic.HashSet<int> animParamHashes = new System.Collections.Generic.HashSet<int>();
+    private bool animParamsCached;
+
+    private void CacheAnimParams()
+    {
+        if (animParamsCached || animator == null) return;
+        animParamsCached = true;
+        foreach (var p in animator.parameters)
+            animParamHashes.Add(p.nameHash);
+    }
+
+    private void SetAnimBoolSafe(string param, bool value)
+    {
+        CacheAnimParams();
+        int h = Animator.StringToHash(param);
+        if (animParamHashes.Contains(h))
+            animator.SetBool(h, value);
+    }
+
+    private void SetAnimFloatSafe(string param, float value)
+    {
+        CacheAnimParams();
+        int h = Animator.StringToHash(param);
+        if (animParamHashes.Contains(h))
+            animator.SetFloat(h, value);
+    }
+
+    public void TriggerAnimSafe(string param)
+    {
+        if (animator == null) return;
+        CacheAnimParams();
+        int h = Animator.StringToHash(param);
+        if (animParamHashes.Contains(h))
+            animator.SetTrigger(h);
     }
 
     private void StartGroundSlam()

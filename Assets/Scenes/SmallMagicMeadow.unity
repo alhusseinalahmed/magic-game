@@ -10080,7 +10080,7 @@ MonoBehaviour:
   lookAheadSmoothSpeed: 6
   speedZoomOut: 3
   speedThreshold: 12
-  baseFOV: 35
+  baseFOV: 90
   sprintFOVBoost: 6.5
   maxMovementTilt: 2.2
   tiltSmoothSpeed: 8

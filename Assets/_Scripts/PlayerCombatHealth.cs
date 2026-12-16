@@ -112,9 +112,14 @@ public class PlayerCombatHealth : MonoBehaviour
         if (CombatArenaManager.Instance != null)
             CombatArenaManager.Instance.BreakCombo();
 
+        if (controller != null)
+            controller.TriggerAnimSafe("HitTrigger");
+
         if (CurrentHealth <= 0)
         {
             IsDead = true;
+            if (controller != null && controller.animator != null)
+                controller.TriggerAnimSafe("DeathTrigger");
             StartCoroutine(DeathRespawnRoutine());
         }
         else if (hurtHitStopDuration > 0f)
@@ -386,24 +391,27 @@ public class PlayerCombatHealth : MonoBehaviour
                 GUI.Label(new Rect(bx - 40f, by - 24f, barW + 80f, 20f), lbl, subStyle);
                 subStyle.alignment = TextAnchor.MiddleLeft;
             }
-            else if (controller.IsHovering)
+            else if (controller.IsFlying || controller.FlightManaNormalized < 0.99f)
             {
-                float barW = 190f;
+                float barW = 196f;
                 float barH = 10f;
                 float bx = (Screen.width - barW) * 0.5f;
                 float by = Screen.height - 114f;
-                float e01 = controller.HoverEnergyNormalized;
+                float e01 = controller.FlightManaNormalized;
 
-                GUI.color = new Color(0.08f, 0.03f, 0.11f, 0.74f);
+                GUI.color = new Color(0.08f, 0.03f, 0.12f, 0.74f);
                 GUI.DrawTexture(new Rect(bx - 3f, by - 3f, barW + 6f, barH + 6f), whiteTex);
 
-                GUI.color = Color.Lerp(new Color(0.55f, 0.12f, 0.78f, 1f), new Color(0.95f, 0.18f, 0.42f, 1f), e01);
+                GUI.color = controller.IsFlightBoosting
+                    ? new Color(1f, 0.42f, 0.85f, 1f)
+                    : Color.Lerp(new Color(0.55f, 0.12f, 0.78f, 1f), new Color(0.95f, 0.18f, 0.46f, 1f), e01);
                 GUI.DrawTexture(new Rect(bx, by, barW * e01, barH), whiteTex);
                 GUI.color = Color.white;
 
                 subStyle.alignment = TextAnchor.MiddleCenter;
-                subStyle.normal.textColor = new Color(0.98f, 0.55f, 0.76f, 0.95f);
-                GUI.Label(new Rect(bx - 30f, by - 22f, barW + 60f, 20f), "VAMPIRE HOVER", subStyle);
+                subStyle.normal.textColor = new Color(0.98f, 0.55f, 0.78f, 0.95f);
+                string flabel = controller.IsFlying ? "ANIME FLIGHT  •  [SHIFT] BOOST" : "FLIGHT MANA";
+                GUI.Label(new Rect(bx - 50f, by - 22f, barW + 100f, 20f), flabel, subStyle);
                 subStyle.alignment = TextAnchor.MiddleLeft;
             }
             else if (controller.IsIdleSlowMoActive)
@@ -425,7 +433,7 @@ public class PlayerCombatHealth : MonoBehaviour
         }
 
         // Subtle bottom-left combat controls reminder
-        string hint = "[1] Cleave   [2] Aard   [Hold Space in Air] Vampire Hover   [Hold S/C + Space] Super Jump   [S in Air] Slam   [G] Wave";
+        string hint = "[1/2] Cleave/Aard   [Hold Space or Q (Air)] Flight + [Shift] Boost   [Hold S/C + Space] Super Jump   [S (Air)] Slam   [G] Wave";
         GUI.Label(new Rect(18f, Screen.height - 28f, Screen.width - 190f, 22f), hint, hintStyle);
     }
 

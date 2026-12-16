@@ -87,6 +87,7 @@ public partial class CombatArenaManager : MonoBehaviour
 
     private CleaveSpell playerCleave;
     private PlayerCombatHealth playerHealth;
+    private Karlson2DController playerController;
     private Transform playerTransform;
 
     private void Awake()
@@ -98,8 +99,8 @@ public partial class CombatArenaManager : MonoBehaviour
     {
         playerCleave = FindAnyObjectByType<CleaveSpell>();
         playerHealth = FindAnyObjectByType<PlayerCombatHealth>();
-        var ctrl = FindAnyObjectByType<Karlson2DController>();
-        if (ctrl != null) playerTransform = ctrl.transform;
+        playerController = FindAnyObjectByType<Karlson2DController>();
+        if (playerController != null) playerTransform = playerController.transform;
 
         // Register any starter enemies already placed in the scene
         EnemyBaseAI[] initialEnemies = FindObjectsByType<EnemyBaseAI>();
@@ -216,6 +217,10 @@ public partial class CombatArenaManager : MonoBehaviour
         bool refreshCleave = wasAirborne || ComboCount >= 2;
         if (refreshCleave && playerCleave != null)
             playerCleave.ResetCooldown();
+
+        // Refill 100% Flight Mana on every kill so players can stay airborne indefinitely in aerial combat chains!
+        if (playerController != null)
+            playerController.RefillFlightMana(1f);
 
         if (method == "CLEAVE")
         {

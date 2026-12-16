@@ -101,6 +101,11 @@ public class AnimeCharacterJuice : MonoBehaviour
     private bool isHoveringVFX;
     private float hoverIKWeight;
     private float hoverGhostTimer;
+    private Vector2 currentFlightVel;
+    private bool isFlightBoostingVFX;
+    private float flightBankPitchCurrent;
+    private float superJumpPoseTimer;
+    private float superJumpPoseWeight;
     private SkinnedMeshRenderer[] skinnedMeshes;
     private float afterimageTimer;
     private bool isSlidingVFX;
@@ -571,13 +576,36 @@ public class AnimeCharacterJuice : MonoBehaviour
         float targetHover = isHoveringVFX ? 1f : 0f;
         hoverIKWeight = Mathf.Lerp(hoverIKWeight, targetHover, 1f - Mathf.Exp(-12f * dt));
 
+        if (superJumpPoseTimer > 0f)
+            superJumpPoseTimer = Mathf.Max(0f, superJumpPoseTimer - dt);
+        float targetSuperPose = superJumpPoseTimer > 0f ? 1f : 0f;
+        superJumpPoseWeight = Mathf.Lerp(superJumpPoseWeight, targetSuperPose, 1f - Mathf.Exp(-(targetSuperPose > 0f ? 28f : 10f) * dt));
+
+        // Dynamic anime flight pitch: regal arched-back hover when still -> sleek forward/diagonal streak when flying fast!
+        float targetFlightBank = 0f;
+        if (isHoveringVFX)
+        {
+            float speedMag = currentFlightVel.magnitude;
+            if (speedMag > 1.8f)
+            {
+                float horizRatio = Mathf.Clamp01(Mathf.Abs(currentFlightVel.x) / 11f);
+                float diveBonus = Mathf.Clamp(-currentFlightVel.y * 1.4f, -18f, 22f);
+                targetFlightBank = Mathf.Lerp(-8f, isFlightBoostingVFX ? 56f : 38f, horizRatio) + diveBonus;
+            }
+            else
+            {
+                targetFlightBank = -11f; // Regal upright vampire levitation arch
+            }
+        }
+        flightBankPitchCurrent = Mathf.Lerp(flightBankPitchCurrent, targetFlightBank, 1f - Mathf.Exp(-12f * dt));
+
         if (isHoveringVFX && enableAfterimages && Time.timeScale >= 0.05f)
         {
             hoverGhostTimer -= dt;
             if (hoverGhostTimer <= 0f)
             {
-                hoverGhostTimer = 0.22f;
-                SpawnAfterimageGhost(new Color(2.4f, 0.22f, 0.72f, 1f));
+                hoverGhostTimer = isFlightBoostingVFX ? 0.045f : (currentFlightVel.magnitude > 4f ? 0.12f : 0.24f);
+                SpawnAfterimageGhost(new Color(2.8f, 0.24f, 0.82f, 1f));
             }
         }
         else
@@ -790,19 +818,28 @@ public class AnimeCharacterJuice : MonoBehaviour
 
     public void SetVampireHover(bool hovering)
     {
-        if (isHoveringVFX == hovering) return;
-        isHoveringVFX = hovering;
-        AnimeAudioManager.SetHoverLoop(hovering);
+        SetFlightState(hovering, Vector2.zero, false);
+    }
+
+    public void SetFlightState(bool flying, Vector2 flightVel, bool boosting)
+    {
+        currentFlightVel = flightVel;
+        isFlightBoostingVFX = boosting;
+
+        if (isHoveringVFX == flying) return;
+        isHoveringVFX = flying;
+        AnimeAudioManager.SetHoverLoop(flying);
 
         if (vampireHoverParticles != null)
         {
-            if (hovering) vampireHoverParticles.Play();
+            if (flying) vampireHoverParticles.Play();
             else vampireHoverParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         }
 
-        if (hovering)
+        if (flying)
         {
             isFlipping = false;
+            superJumpPoseTimer = 0f;
             AnimeAudioManager.PlayHoverEnter();
             Vector3 footPos = transform.position + Vector3.up * 0.15f;
             AnimeVFXLibrary.SpawnKineticRing(
@@ -815,6 +852,37 @@ public class AnimeCharacterJuice : MonoBehaviour
             );
             AnimeVFXLibrary.SpawnFlashLight(footPos + Vector3.up * 0.7f, new Color(0.85f, 0.15f, 0.45f), 4.5f, 5.5f, 0.22f);
         }
+    }
+
+    public void OnFlightBoostDash(Vector3 boostDir)
+    {
+        Vector3 dir = boostDir.sqrMagnitude > 0.01f ? boostDir.normalized : transform.forward;
+        scaleOffset = new Vector3(-0.22f, 0.14f, 0.28f);
+        scaleVelocity = Vector3.zero;
+
+        Vector3 origin = transform.position + Vector3.up * 1.0f;
+        if (smoothCam != null)
+            smoothCam.TriggerSlashImpact(dir, 0.34f);
+
+        AnimeAudioManager.PlaySuperJumpLaunch(0.55f);
+        AnimeVFXLibrary.SpawnKineticRing(
+            origin,
+            Quaternion.LookRotation(dir),
+            new Color(3.8f, 0.45f, 1.45f, 1f),
+            0.35f,
+            3.4f,
+            0.24f
+        );
+        AnimeVFXLibrary.SpawnImpactFlare(
+            origin + Vector3.back * 0.3f,
+            new Color(5.5f, 2.5f, 4.5f, 1f),
+            new Color(4.5f, 0.35f, 1.6f, 1f),
+            2.4f,
+            0.2f,
+            withDistortionRing: true
+        );
+        AnimeVFXLibrary.SpawnFlashLight(origin + Vector3.back * 0.5f, new Color(0.95f, 0.22f, 0.65f), 9f, 8.5f, 0.22f);
+        SpawnAfterimageGhost(new Color(3.6f, 0.3f, 1.1f, 1f));
     }
 
     public void SetSuperJumpCharge(bool charging, float charge01)
@@ -866,6 +934,7 @@ public class AnimeCharacterJuice : MonoBehaviour
     {
         SetSuperJumpCharge(false, 0f);
         isFlipping = false;
+        superJumpPoseTimer = Mathf.Lerp(0.38f, 0.62f, Mathf.Clamp01(charge01));
 
         float power = Mathf.Clamp(charge01, 0.35f, 1f);
         // Dramatic rocket-launch stretch
@@ -1293,8 +1362,7 @@ public class AnimeCharacterJuice : MonoBehaviour
             }
         }
 
-        float hoverArchPitch = -11f * hoverIKWeight;
-        float totalPitchX = currentPitchX + wallJumpKickPitchCurrent + skidTiltCurrent + flipAngleX + hoverArchPitch;
+        float totalPitchX = currentPitchX + wallJumpKickPitchCurrent + skidTiltCurrent + flipAngleX + flightBankPitchCurrent;
         Quaternion finalRot = Quaternion.Euler(0f, currentFacingY, 0f) * Quaternion.Euler(totalPitchX, 0f, 0f);
         transform.localRotation = finalRot;
 
@@ -1349,6 +1417,10 @@ public class AnimeCharacterJuice : MonoBehaviour
         {
             ApplyHeroLandingHandIK();
         }
+        else if (superJumpPoseWeight > 0.02f)
+        {
+            ApplySuperJumpRocketHandIK();
+        }
         else if (currentWallBraceIKWeight > 0.01f)
         {
             ApplyWallBraceHandIK();
@@ -1364,6 +1436,29 @@ public class AnimeCharacterJuice : MonoBehaviour
             anim.SetIKPositionWeight(AvatarIKGoal.LeftHand, 0f);
             anim.SetIKHintPositionWeight(AvatarIKHint.LeftElbow, 0f);
         }
+    }
+
+    private void ApplySuperJumpRocketHandIK()
+    {
+        // High-force anime rocket launch: Right fist driven straight skyward, left arm swept back-down for aerodynamic power!
+        Vector3 rShoulder = GetRightShoulderPosition();
+        Vector3 lShoulder = GetLeftShoulderPosition();
+
+        Vector3 rFistSky = rShoulder + Vector3.up * (armLength * 0.96f) + transform.forward * 0.14f;
+        Vector3 lArmSweep = lShoulder - transform.forward * (armLength * 0.45f) + Vector3.down * (armLength * 0.55f) - transform.right * 0.22f;
+        Vector3 rElbow = rShoulder + transform.right * 0.16f + Vector3.up * 0.25f + transform.forward * 0.12f;
+        Vector3 lElbow = lShoulder - transform.right * 0.26f - transform.forward * 0.25f;
+
+        float w = superJumpPoseWeight * 0.92f;
+        anim.SetIKPositionWeight(AvatarIKGoal.RightHand, w);
+        anim.SetIKPosition(AvatarIKGoal.RightHand, rFistSky);
+        anim.SetIKHintPositionWeight(AvatarIKHint.RightElbow, w * 0.7f);
+        anim.SetIKHintPosition(AvatarIKHint.RightElbow, rElbow);
+
+        anim.SetIKPositionWeight(AvatarIKGoal.LeftHand, w * 0.85f);
+        anim.SetIKPosition(AvatarIKGoal.LeftHand, lArmSweep);
+        anim.SetIKHintPositionWeight(AvatarIKHint.LeftElbow, w * 0.65f);
+        anim.SetIKHintPosition(AvatarIKHint.LeftElbow, lElbow);
     }
 
     private void ApplyVampireHoverHandIK()

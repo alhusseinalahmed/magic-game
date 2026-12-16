@@ -289,9 +289,9 @@ public partial class GamePauseMenu : MonoBehaviour
         GUI.Label(new Rect(leftX, colTopY, colW, 24f), "MOVEMENT & ACROBATICS", sectionStyle);
         DrawControlRow(leftX, colTopY + 30f, colW, "A / D", "Sprint & Air Control");
         DrawControlRow(leftX, colTopY + 58f, colW, "Space / W", "Jump, Double Jump (360° Flip), Wall-Jump");
-        DrawControlRow(leftX, colTopY + 86f, colW, "Hold Space (Air)", "Vampire Hover (Dark Arcane Levitation)");
+        DrawControlRow(leftX, colTopY + 86f, colW, "Hold Space / Q", "8-Dir Anime Flight (Air) + [Shift] Boost");
         DrawControlRow(leftX, colTopY + 114f, colW, "Hold S/C + Space", "Super Charge Jump (Rocket Skyward!)");
-        DrawControlRow(leftX, colTopY + 142f, colW, "S / Down (Air)", "Rocket Ground-Slam (Breaks Shields!)");
+        DrawControlRow(leftX, colTopY + 142f, colW, "S (Air) / C (Fly)", "Rocket Ground-Slam (Breaks Shields!)");
         DrawControlRow(leftX, colTopY + 170f, colW, "C / Ctrl / Stand", "Crouch, High-Speed Slide & Idle Slow-Mo");
 
         // Right Column: Spells & Combat
@@ -314,7 +314,7 @@ public partial class GamePauseMenu : MonoBehaviour
         string tips =
             "• Runic Shielded Golems block Cleave — shatter their barrier with Aard, Rocket Ground-Slam, or a Deflected Bolt.\n" +
             "• Deflect incoming Sentinel bolts with Aard (2x homing kill) or slice them mid-air with Cleave for an instant cooldown refresh.\n" +
-            "• Chain kills, Aerial Cleaves, and Multi-Kills to climb Style Rank (C → SSS), scale Cleave power, and restore +1 HP!";
+            "• Every kill refills 100% Flight Mana! Chain Aerial Cleaves & Multi-Kills to climb Style Rank (C → SSS) and restore +1 HP!";
         GUI.Label(new Rect(px + 38f, footY + 28f, panelW - 76f, footH - 34f), tips, tipStyle);
     }
 
