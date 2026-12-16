@@ -114,7 +114,11 @@ public class SwordCombatController : MonoBehaviour
     private void Update()
     {
         if (GamePauseMenu.IsPaused) return;
-        if (controller != null && controller.isCleaveTimeStopped) return;
+        if (controller != null && controller.isCleaveTimeStopped)
+        {
+            if (anim != null) SetAnimBoolSafe("IsWeaponDrawn", false);
+            return;
+        }
 
         float dt = Time.unscaledDeltaTime;
 
@@ -366,19 +370,21 @@ public class SwordCombatController : MonoBehaviour
     private void MaterializeWeapon(bool flash)
     {
         weaponVisibleTimer = dissolveIdleDelay;
+        bool freshSummon = !weaponMaterialized;
         if (!weaponMaterialized)
         {
             weaponMaterialized = true;
-            weaponSummonScale = 0.15f;
+            weaponSummonScale = 0.05f;
+        }
+        else if (flash)
+        {
+            weaponSummonScale = 0.12f;
         }
         SetWeaponVisualActive(true);
 
-        if (flash && weaponAnchor != null)
+        if ((flash || freshSummon) && weaponAnchor != null)
         {
-            Color c = activeSword == SwordType.Greatsword
-                ? new Color(0.95f, 0.25f, 1f)
-                : new Color(1f, 0.38f, 0.15f);
-            AnimeVFXLibrary.SpawnFlashLight(weaponAnchor.position + Vector3.back * 0.4f, c, 6.5f, 5.5f, 0.16f);
+            SpawnSwordSummonVFX(activeSword == SwordType.Greatsword);
         }
     }
 
@@ -390,24 +396,133 @@ public class SwordCombatController : MonoBehaviour
 
     private void UpdateWeaponMaterializeVisual(float dt)
     {
+        bool suppressDrawnPose = (controller != null && (controller.IsFlying || controller.IsWallSliding || controller.IsGroundSlamming))
+            || (animeJuice != null && animeJuice.IsSpellOrWallArmIKActive);
+
+        if (anim != null)
+            SetAnimBoolSafe("IsWeaponDrawn", weaponMaterialized && !suppressDrawnPose);
+
         if (!weaponMaterialized || weaponAnchor == null) return;
 
         weaponVisibleTimer -= dt;
         if (weaponVisibleTimer > 0f)
         {
-            weaponSummonScale = Mathf.Lerp(weaponSummonScale, 1f, 1f - Mathf.Exp(-26f * dt));
-            weaponAnchor.localScale = Vector3.one * weaponSummonScale;
+            // Hilt locks in instantly while blade shoots lengthwise out of mana like a forged anime weapon!
+            weaponSummonScale = Mathf.Lerp(weaponSummonScale, 1f, 1f - Mathf.Exp(-28f * dt));
+            float xz = Mathf.Lerp(0.45f, 1f, Mathf.Clamp01(weaponSummonScale * 1.8f));
+            weaponAnchor.localScale = new Vector3(xz, weaponSummonScale, xz);
         }
         else
         {
-            weaponSummonScale = Mathf.MoveTowards(weaponSummonScale, 0f, dt * 5.5f);
-            weaponAnchor.localScale = Vector3.one * weaponSummonScale;
+            weaponSummonScale = Mathf.MoveTowards(weaponSummonScale, 0f, dt * 6.5f);
+            weaponAnchor.localScale = new Vector3(Mathf.Max(0.15f, weaponSummonScale), weaponSummonScale, Mathf.Max(0.15f, weaponSummonScale));
             if (weaponSummonScale <= 0.01f)
             {
+                SpawnSwordDissolveBurst(activeSword == SwordType.Greatsword);
                 weaponMaterialized = false;
                 SetWeaponVisualActive(false);
+                if (anim != null) SetAnimBoolSafe("IsWeaponDrawn", false);
             }
         }
+    }
+
+    private void SpawnSwordSummonVFX(bool isGreatsword)
+    {
+        Vector3 hiltPos = weaponAnchor.position;
+        Vector3 bladeDir = weaponAnchor.up;
+        Quaternion ringRot = Quaternion.LookRotation(bladeDir.sqrMagnitude > 0.01f ? bladeDir : Vector3.up);
+
+        Color coreHDR = isGreatsword ? new Color(5.5f, 3.2f, 7f, 1f) : new Color(7f, 5.5f, 3.2f, 1f);
+        Color glowHDR = isGreatsword ? new Color(4.8f, 0.45f, 6.2f, 1f) : new Color(6.5f, 1.1f, 0.22f, 1f);
+        Color lightCol = isGreatsword ? new Color(0.88f, 0.25f, 1f) : new Color(1f, 0.45f, 0.14f);
+
+        // 1. Dual expanding arcane rune summon rings radiating around the hilt & blade!
+        AnimeVFXLibrary.SpawnKineticRing(hiltPos, ringRot, glowHDR, 0.14f, isGreatsword ? 2.4f : 1.85f, 0.28f);
+        AnimeVFXLibrary.SpawnKineticRing(hiltPos + bladeDir * 0.45f, ringRot, coreHDR, 0.10f, isGreatsword ? 1.75f : 1.35f, 0.22f);
+
+        // 2. Crisp HDR star flare + screen-space air distortion pop at the hand!
+        AnimeVFXLibrary.SpawnImpactFlare(
+            hiltPos + Vector3.back * 0.35f,
+            coreHDR,
+            glowHDR,
+            isGreatsword ? 2.8f : 2.15f,
+            0.24f,
+            withDistortionRing: true
+        );
+
+        // 3. Dynamic HDR light flash illuminating character & meadow
+        AnimeVFXLibrary.SpawnFlashLight(hiltPos + Vector3.back * 0.55f, lightCol, isGreatsword ? 11f : 8.5f, 8.5f, 0.24f);
+
+        // 4. Forging spark needles & rising mana embers erupting along the entire length of the blade!
+        GameObject fx = new GameObject("SwordSummonSparks");
+        fx.transform.position = hiltPos + bladeDir * (isGreatsword ? 0.72f : 0.55f);
+        fx.transform.rotation = ringRot;
+
+        ParticleSystem ps = fx.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        var main = ps.main;
+        main.playOnAwake = false;
+        main.loop = false;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.22f, 0.48f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(3.5f, 11.5f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.20f);
+        main.startColor = new ParticleSystem.MinMaxGradient(Color.white, lightCol);
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+        var em = ps.emission;
+        em.enabled = false;
+
+        var sh = ps.shape;
+        sh.shapeType = ParticleSystemShapeType.Box;
+        sh.scale = new Vector3(0.18f, 0.18f, isGreatsword ? 1.6f : 1.2f);
+
+        var ren = ps.GetComponent<ParticleSystemRenderer>();
+        ren.renderMode = ParticleSystemRenderMode.Stretch;
+        ren.velocityScale = 0.065f;
+        ren.lengthScale = 2.4f;
+        ren.sharedMaterial = AnimeVFXLibrary.SparkNeedleMat;
+        ren.sortingOrder = 27;
+
+        ps.Emit(isGreatsword ? 34 : 24);
+        Destroy(fx, 0.85f);
+    }
+
+    private void SpawnSwordDissolveBurst(bool isGreatsword)
+    {
+        if (weaponAnchor == null) return;
+        Vector3 mid = weaponAnchor.position + weaponAnchor.up * 0.55f;
+        Color tint = isGreatsword ? new Color(0.85f, 0.25f, 1f, 0.9f) : new Color(1f, 0.48f, 0.15f, 0.9f);
+
+        GameObject fx = new GameObject("SwordDissolveEmbers");
+        fx.transform.position = mid;
+
+        ParticleSystem ps = fx.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        var main = ps.main;
+        main.playOnAwake = false;
+        main.loop = false;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.72f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 3.0f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.07f, 0.18f);
+        main.gravityModifier = -0.35f;
+        main.startColor = new ParticleSystem.MinMaxGradient(Color.white, tint);
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+        var em = ps.emission;
+        em.enabled = false;
+
+        var sh = ps.shape;
+        sh.shapeType = ParticleSystemShapeType.Sphere;
+        sh.radius = 0.45f;
+
+        var ren = ps.GetComponent<ParticleSystemRenderer>();
+        ren.sharedMaterial = AnimeVFXLibrary.GlowOrbMat;
+        ren.sortingOrder = 25;
+
+        ps.Emit(18);
+        Destroy(fx, 1.0f);
     }
 
     private void BuildSummonedSwords()
@@ -418,9 +533,37 @@ public class SwordCombatController : MonoBehaviour
 
         GameObject anchorObj = new GameObject("SummonedSwordAnchor");
         anchorObj.transform.SetParent(handBone != null ? handBone : transform, false);
-        // Clean forward-grip orientation in Mixamo Vampire right hand
-        anchorObj.transform.localPosition = handBone != null ? new Vector3(0.02f, 0.08f, 0.03f) : new Vector3(0.4f, 1.1f, 0.3f);
-        anchorObj.transform.localRotation = Quaternion.Euler(82f, 0f, -8f);
+
+        if (handBone != null)
+        {
+            // Compute exact anatomically aligned palm grip from Vampire A Lusth's finger bones:
+            // +Y = blade length (out index/thumb side of fist, tilted slightly forward for natural katana/greatsword hold)
+            // +Z = sharp glowing cutting edge (pointing straight forward out the knuckles along the swing plane!)
+            Transform mid = anim.GetBoneTransform(HumanBodyBones.RightMiddleProximal);
+            Transform idx = anim.GetBoneTransform(HumanBodyBones.RightIndexProximal);
+            Transform lit = anim.GetBoneTransform(HumanBodyBones.RightLittleProximal);
+
+            if (mid != null && idx != null && lit != null)
+            {
+                Vector3 fingersLocal = handBone.InverseTransformDirection((mid.position - handBone.position).normalized);
+                Vector3 pinkyToIndex = handBone.InverseTransformDirection((idx.position - lit.position).normalized);
+                Vector3 bladeUpLocal = Vector3.Slerp(pinkyToIndex, fingersLocal, 0.16f).normalized;
+                Vector3 edgeForwardLocal = Vector3.ProjectOnPlane(fingersLocal, bladeUpLocal).normalized;
+
+                anchorObj.transform.localPosition = handBone.InverseTransformPoint((handBone.position + mid.position) * 0.5f);
+                anchorObj.transform.localRotation = Quaternion.LookRotation(edgeForwardLocal, bladeUpLocal);
+            }
+            else
+            {
+                anchorObj.transform.localPosition = new Vector3(0f, 0.09f, 0f);
+                anchorObj.transform.localRotation = Quaternion.Euler(296f, 90f, 0f);
+            }
+        }
+        else
+        {
+            anchorObj.transform.localPosition = new Vector3(0.4f, 1.1f, 0.3f);
+            anchorObj.transform.localRotation = Quaternion.identity;
+        }
         weaponAnchor = anchorObj.transform;
 
         Shader toonShader = Shader.Find("MagicGame/StylizedLowPolyToon") ?? Shader.Find("Universal Render Pipeline/Lit");

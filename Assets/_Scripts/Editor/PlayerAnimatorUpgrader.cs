@@ -45,6 +45,7 @@ public static class PlayerAnimatorUpgrader
         EnsureParam(ctrl, "SwordComboIndex", AnimatorControllerParameterType.Int);
         EnsureParam(ctrl, "IsGreatsword", AnimatorControllerParameterType.Bool);
         EnsureParam(ctrl, "SwordSpeedMult", AnimatorControllerParameterType.Float);
+        EnsureParam(ctrl, "IsWeaponDrawn", AnimatorControllerParameterType.Bool);
 
         // 2. Discover & configure any Mixamo FBX clips in Assets/_Animations/
         string[] fbxFiles = Directory.Exists(AnimDir)
@@ -60,9 +61,14 @@ public static class PlayerAnimatorUpgrader
         AnimationClip clipHit = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "hit reaction", "stomach hit", "reaction");
         AnimationClip clipDeath = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "death", "dying");
         // Trim dead Mixamo wind-up & slow stand-up recovery frames so every sword slash starts right at peak whip!
-        AnimationClip clipSword1 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 56f, 98f, "inward slash", "sword and shield slash", "melee attack horizontal");
+        AnimationClip clipSwordIdle = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, bakeXZ: true, "great sword idle", "sword and shield idle", "sword idle");
+        AnimationClip clipSword1 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 24f, 58f, "sword and shield attack");
+        if (clipSword1 == null)
+            clipSword1 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 56f, 98f, "inward slash", "sword and shield slash");
         AnimationClip clipSword2 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 45f, 82f, "outward slash", "backhand", "slash 2");
-        AnimationClip clipSword3 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 46f, 88f, "great sword slash", "greatsword slash", "downward", "jump attack");
+        AnimationClip clipSword3 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 24f, 70f, "spin attack", "great sword slash", "greatsword slash");
+        if (clipSword3 == null)
+            clipSword3 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 46f, 88f, "jump attack");
 
         AnimatorStateMachine sm = ctrl.layers[0].stateMachine;
         AnimatorState idleState = FindStateExact(sm, "Idle") ?? FindStateByKeywords(sm, "idle");
@@ -307,19 +313,37 @@ public static class PlayerAnimatorUpgrader
             if (ctrl.layers.Length > 1)
             {
                 AnimatorStateMachine upperSm = ctrl.layers[1].stateMachine;
-                AnimatorState emptyUpper = FindStateExact(upperSm, "Empty") ?? FindStateExact(upperSm, "New State") ?? upperSm.defaultState;
+                AnimatorState emptyUpper = FindStateExact(upperSm, "None") ?? FindStateExact(upperSm, "Empty") ?? FindStateExact(upperSm, "New State") ?? upperSm.defaultState;
                 if (emptyUpper == null)
                 {
-                    emptyUpper = upperSm.AddState("Empty", new Vector3(240f, 120f, 0f));
+                    emptyUpper = upperSm.AddState("None", new Vector3(240f, 120f, 0f));
                     upperSm.defaultState = emptyUpper;
+                }
+
+                // Wire Drawn Sword Idle stance (Great Sword Idle) on Upperbody layer while weapon is materialized!
+                AnimatorState swordIdle = null;
+                if (clipSwordIdle != null)
+                {
+                    swordIdle = GetOrCreateState(upperSm, "Sword Idle", clipSwordIdle, new Vector3(240f, 260f, 0f));
+                    foreach (var tr in emptyUpper.transitions.ToArray())
+                    {
+                        if (tr.destinationState == swordIdle)
+                            emptyUpper.RemoveTransition(tr);
+                    }
+                    foreach (var tr in swordIdle.transitions.ToArray())
+                        swordIdle.RemoveTransition(tr);
+
+                    EnsureTransition(emptyUpper, swordIdle, 0.12f, false, (AnimatorConditionMode.If, "IsWeaponDrawn", 0f));
+                    EnsureTransition(swordIdle, emptyUpper, 0.14f, false, (AnimatorConditionMode.IfNot, "IsWeaponDrawn", 0f));
+                    wired.Add($"Drawn Sword Idle ({clipSwordIdle.name})");
                 }
 
                 AnimatorState s1 = GetOrCreateState(upperSm, "Sword Slash 1", c1, new Vector3(520f, 20f, 0f));
                 AnimatorState s2 = GetOrCreateState(upperSm, "Sword Slash 2", c2, new Vector3(520f, 120f, 0f));
                 AnimatorState s3 = GetOrCreateState(upperSm, "Sword Slash 3", c3, new Vector3(520f, 220f, 0f));
-                s1.speed = 1.95f;
+                s1.speed = 1.85f;
                 s2.speed = 1.90f;
-                s3.speed = 1.65f;
+                s3.speed = 1.75f;
                 s1.speedParameterActive = true;
                 s1.speedParameter = "SwordSpeedMult";
                 s2.speedParameterActive = true;
@@ -331,7 +355,16 @@ public static class PlayerAnimatorUpgrader
                 {
                     foreach (var tr in st.transitions.ToArray())
                         st.RemoveTransition(tr);
-                    EnsureTransition(st, emptyUpper, 0.08f, true, exitTimeOverride: 0.84f);
+
+                    if (swordIdle != null)
+                    {
+                        EnsureTransition(st, swordIdle, 0.10f, true, exitTimeOverride: 0.84f, conditions: new[] { (AnimatorConditionMode.If, "IsWeaponDrawn", 0f) });
+                        EnsureTransition(st, emptyUpper, 0.10f, true, exitTimeOverride: 0.84f, conditions: new[] { (AnimatorConditionMode.IfNot, "IsWeaponDrawn", 0f) });
+                    }
+                    else
+                    {
+                        EnsureTransition(st, emptyUpper, 0.08f, true, exitTimeOverride: 0.84f);
+                    }
                 }
 
                 foreach (var tr in upperSm.anyStateTransitions.ToArray())
