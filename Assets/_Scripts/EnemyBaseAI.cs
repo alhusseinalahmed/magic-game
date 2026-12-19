@@ -83,6 +83,11 @@ public class EnemyBaseAI : MonoBehaviour
     private MeshRenderer telegraphRenderer;
     private Material telegraphMat;
     private ParticleSystem stunSparks;
+    private Animator enemyAnimator;
+    private bool hasWokenUp;
+    private float idleSwitchTimer;
+    private int lastAttackAnimIdx = -1;
+    private int lastHitAnimIdx = -1;
 
     private void Awake()
     {
@@ -117,6 +122,13 @@ public class EnemyBaseAI : MonoBehaviour
 
         SetupShieldMaterial();
         CreateTelegraphGlint();
+        enemyAnimator = GetComponentInChildren<Animator>();
+        if (enemyAnimator != null)
+        {
+            enemyAnimator.applyRootMotion = false;
+            enemyAnimator.SetInteger("IdleIndex", Random.Range(0, 5));
+        }
+        idleSwitchTimer = Random.Range(3.5f, 7.0f);
     }
 
     private void Start()
@@ -237,8 +249,57 @@ public class EnemyBaseAI : MonoBehaviour
         Quaternion targetRot = Quaternion.Euler(0f, facingDir > 0f ? 90f : -90f, 0f);
         transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, dt * 14f);
 
+        // Animate Mixamo Zombie Animator (randomized idles, walk/run blend, wake transition!)
+        UpdateZombieAnimator(dt);
+
         // Animate telegraph glint & procedural body squash/lean
         UpdateProceduralBodyJuice(dt);
+    }
+
+    private void UpdateZombieAnimator(float dt)
+    {
+        if (enemyAnimator == null) return;
+
+        float speed = rb != null ? Mathf.Abs(rb.linearVelocity.x) : 0f;
+        enemyAnimator.SetFloat("MoveSpeed", speed, 0.08f, dt);
+
+        if (speed < 0.25f && state == AIState.Patrol)
+        {
+            idleSwitchTimer -= dt;
+            if (idleSwitchTimer <= 0f)
+            {
+                idleSwitchTimer = Random.Range(4.0f, 8.5f);
+                enemyAnimator.SetInteger("IdleIndex", Random.Range(0, 5));
+            }
+        }
+
+        if (!hasWokenUp && (state == AIState.Chase || state == AIState.Windup || state == AIState.Attacking))
+        {
+            hasWokenUp = true;
+            enemyAnimator.SetTrigger("WakeTrigger");
+            if (CombatArenaManager.Instance != null)
+                CombatArenaManager.Instance.ShowBanner("VAULT GUARDIAN AWAKENED!", new Color(0.95f, 0.42f, 0.32f), 1.45f);
+        }
+    }
+
+    private void TriggerRandomZombieAttackAnim()
+    {
+        if (enemyAnimator == null) return;
+        int idx = Random.Range(0, 4);
+        if (idx == lastAttackAnimIdx) idx = (idx + 1) % 4;
+        lastAttackAnimIdx = idx;
+        enemyAnimator.SetInteger("AttackIndex", idx);
+        enemyAnimator.SetTrigger("AttackTrigger");
+    }
+
+    private void TriggerRandomZombieHitAnim()
+    {
+        if (enemyAnimator == null) return;
+        int idx = Random.Range(0, 2);
+        if (idx == lastHitAnimIdx) idx = (idx + 1) % 2;
+        lastHitAnimIdx = idx;
+        enemyAnimator.SetInteger("HitIndex", idx);
+        enemyAnimator.SetTrigger("HitTrigger");
     }
 
     private void FixedUpdate()
@@ -440,6 +501,7 @@ public class EnemyBaseAI : MonoBehaviour
     private void BeginAttackExecution()
     {
         state = AIState.Attacking;
+        TriggerRandomZombieAttackAnim();
 
         if (archetype == EnemyArchetype.Striker)
         {
@@ -662,6 +724,7 @@ public class EnemyBaseAI : MonoBehaviour
 
         // Interrupt enemy wind-up/attack and pop them cleanly for aerial juggles!
         EnterStun(isHeavyFinisher ? 1.45f : 0.72f);
+        TriggerRandomZombieHitAnim();
         launchedTimer = isHeavyFinisher ? 1.25f : 0.45f;
 
         if (rb != null)
@@ -789,9 +852,24 @@ public class EnemyBaseAI : MonoBehaviour
         bool wasAirborne = !IsGroundedNow();
         Vector3 center = GetAimTargetPosition();
         SpawnCombatSparks(center, new Color(1f, 0.55f, 0.15f), 26);
+        SpawnGuardianLootBurst(center);
 
         if (CombatArenaManager.Instance != null)
             CombatArenaManager.Instance.NotifyEnemyKilled(this, wasAirborne, "CLEAVE");
+    }
+
+    private void SpawnGuardianLootBurst(Vector3 center)
+    {
+        float depth = Mathf.Max(0f, -center.y);
+        MagicGame.Mining.OreType drop = depth < 24f ? MagicGame.Mining.OreType.Amethyst
+            : (depth < 54f ? MagicGame.Mining.OreType.Gold
+            : (depth < 86f ? MagicGame.Mining.OreType.Ruby : MagicGame.Mining.OreType.Mythril));
+        int count = archetype == EnemyArchetype.ShieldedHeavy ? 5 : 3;
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 pop = new Vector3(Random.Range(-4.5f, 4.5f), Random.Range(5.0f, 9.2f), 0f);
+            MagicGame.Mining.OrePickup.Spawn(drop, center, pop, 1.25f);
+        }
     }
 
     private void KillWithoutSlice(string styleLabel, Color bannerColor)
@@ -812,6 +890,7 @@ public class EnemyBaseAI : MonoBehaviour
         );
         AnimeVFXLibrary.SpawnFlashLight(center + Vector3.back * 0.7f, bannerColor, 11f, 10f, 0.25f);
         SpawnCombatSparks(center, bannerColor, 34);
+        SpawnGuardianLootBurst(center);
 
         if (Camera.main != null && Camera.main.TryGetComponent<SmoothCamera25D>(out var cam))
             cam.TriggerKillZoomPunch(Vector3.right * facingDir, 1.0f);

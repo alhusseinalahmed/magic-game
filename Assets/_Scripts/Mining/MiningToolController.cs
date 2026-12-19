@@ -42,6 +42,8 @@ namespace MagicGame.Mining
         private int seismicSwingCounter;
         private float recallCooldownTimer;
         private bool swingAlternateFlip;
+        private int lastSwingAnimIndex = -1;
+        private Animator playerAnimator;
 
         private Vector2Int currentAimCell = new Vector2Int(-1, -1);
         private bool hasAimCell;
@@ -73,22 +75,51 @@ namespace MagicGame.Mining
 
         private void BuildPickaxeVisual()
         {
+            playerAnimator = GetComponentInChildren<Animator>();
             Transform handBone = null;
-            if (animeJuice != null && animeJuice.rightHandBone != null)
+            if (playerAnimator != null && playerAnimator.isHuman)
+                handBone = playerAnimator.GetBoneTransform(HumanBodyBones.RightHand);
+            if (handBone == null && animeJuice != null)
                 handBone = animeJuice.rightHandBone;
-
-            if (handBone == null)
-            {
-                Animator anim = GetComponentInChildren<Animator>();
-                if (anim != null && anim.isHuman)
-                    handBone = anim.GetBoneTransform(HumanBodyBones.RightHand);
-            }
             if (handBone == null) handBone = transform;
 
             GameObject root = new GameObject("UpgradeableMiningPickaxe");
             root.transform.SetParent(handBone, false);
-            root.transform.localPosition = new Vector3(0.02f, 0.08f, 0.04f);
-            root.transform.localRotation = Quaternion.Euler(78f, 12f, -15f);
+
+            // Compute exact palm-grip basis directly from the Mixamo RightHand finger bones so
+            // the handle sits squarely across the closed fist (+Y up handle) and the curved pick
+            // spikes point straight outward along the chop plane (+Z forward)!
+            Vector3 localPos = new Vector3(0.01f, 0.075f, 0.025f);
+            Quaternion localRot = Quaternion.Euler(90f, 0f, -90f);
+
+            if (playerAnimator != null && playerAnimator.isHuman)
+            {
+                Transform idxFinger = playerAnimator.GetBoneTransform(HumanBodyBones.RightIndexProximal);
+                Transform pinkyFinger = playerAnimator.GetBoneTransform(HumanBodyBones.RightLittleProximal);
+                Transform midFinger = playerAnimator.GetBoneTransform(HumanBodyBones.RightMiddleProximal);
+                if (idxFinger != null && pinkyFinger != null && midFinger != null)
+                {
+                    Vector3 palmCenterLocal = handBone.InverseTransformPoint((idxFinger.position + pinkyFinger.position) * 0.5f);
+                    Vector3 acrossPalm = handBone.InverseTransformPoint(idxFinger.position) - handBone.InverseTransformPoint(pinkyFinger.position);
+                    Vector3 fingerForward = handBone.InverseTransformPoint(midFinger.position);
+
+                    if (acrossPalm.sqrMagnitude > 0.00001f && fingerForward.sqrMagnitude > 0.00001f)
+                    {
+                        // Handle extends from pinky -> index (thumb side up = +Y of pickaxe!)
+                        Vector3 handleUp = acrossPalm.normalized;
+                        // Pickaxe chopping spikes extend forward out the knuckle/finger direction (+Z of pickaxe!)
+                        Vector3 bladeForward = Vector3.ProjectOnPlane(fingerForward, handleUp).normalized;
+                        if (bladeForward.sqrMagnitude > 0.001f)
+                        {
+                            localPos = palmCenterLocal * 0.85f;
+                            localRot = Quaternion.LookRotation(bladeForward, handleUp);
+                        }
+                    }
+                }
+            }
+
+            root.transform.localPosition = localPos;
+            root.transform.localRotation = localRot;
             root.transform.localScale = Vector3.one;
             pickaxeRoot = root.transform;
 
@@ -99,40 +130,48 @@ namespace MagicGame.Mining
             headMat = new Material(lit);
             coreMat = new Material(lit);
 
-            // 1. Grip Handle
+            // 1. Sturdy Grip Handle (extends cleanly from palm pommel at -0.14 up to pick head at +0.62)
             GameObject handle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             handle.name = "PickaxeHandle";
             handle.transform.SetParent(pickaxeRoot, false);
-            handle.transform.localPosition = new Vector3(0f, 0.34f, 0f);
-            handle.transform.localScale = new Vector3(0.068f, 0.48f, 0.068f);
+            handle.transform.localPosition = new Vector3(0f, 0.24f, 0f);
+            handle.transform.localScale = new Vector3(0.058f, 0.42f, 0.058f);
             Destroy(handle.GetComponent<Collider>());
             handleRend = handle.GetComponent<MeshRenderer>();
             handleRend.sharedMaterial = handleMat;
             handleRend.shadowCastingMode = ShadowCastingMode.Off;
 
-            // 2. Curved Double-Head Pick Blade
+            // Pommel cap at bottom of grip
+            CreatePickTip(pickaxeRoot, new Vector3(0f, -0.18f, 0f), Quaternion.identity, new Vector3(0.085f, 0.065f, 0.085f));
+
+            // 2. Curved Double-Spike Mining Pickaxe Head (oriented along +Z / -Z so spikes chop cleanly forward!)
             GameObject headPivot = new GameObject("PickaxeHeadPivot");
             headPivot.transform.SetParent(pickaxeRoot, false);
-            headPivot.transform.localPosition = new Vector3(0f, 0.78f, 0f);
+            headPivot.transform.localPosition = new Vector3(0f, 0.62f, 0f);
 
+            // Central iron collar socket
             GameObject bladeMain = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            bladeMain.name = "PickBladeMain";
+            bladeMain.name = "PickBladeCollar";
             bladeMain.transform.SetParent(headPivot.transform, false);
-            bladeMain.transform.localScale = new Vector3(0.68f, 0.13f, 0.11f);
+            bladeMain.transform.localScale = new Vector3(0.115f, 0.145f, 0.24f);
             Destroy(bladeMain.GetComponent<Collider>());
             headRend = bladeMain.GetComponent<MeshRenderer>();
             headRend.sharedMaterial = headMat;
             headRend.shadowCastingMode = ShadowCastingMode.Off;
 
-            // Sharp angled tips on both ends of the pick head!
-            CreatePickTip(headPivot.transform, new Vector3(0.38f, -0.06f, 0f), Quaternion.Euler(0f, 0f, -24f), new Vector3(0.28f, 0.085f, 0.085f));
-            CreatePickTip(headPivot.transform, new Vector3(-0.38f, -0.06f, 0f), Quaternion.Euler(0f, 0f, 24f), new Vector3(0.28f, 0.085f, 0.085f));
+            // Forward curved main pick spike (+Z, angled down slightly like a real heavy pickaxe!)
+            CreatePickTip(headPivot.transform, new Vector3(0f, -0.025f, 0.24f), Quaternion.Euler(14f, 0f, 0f), new Vector3(0.072f, 0.092f, 0.30f));
+            CreatePickTip(headPivot.transform, new Vector3(0f, -0.105f, 0.44f), Quaternion.Euler(30f, 0f, 0f), new Vector3(0.048f, 0.055f, 0.22f));
 
-            // 3. Glowing Arcane Crystal Socket in center of pick head (scales & glows brighter every tier!)
+            // Rear counterweight chisel spike (-Z)
+            CreatePickTip(headPivot.transform, new Vector3(0f, -0.02f, -0.22f), Quaternion.Euler(-14f, 0f, 0f), new Vector3(0.082f, 0.085f, 0.26f));
+            CreatePickTip(headPivot.transform, new Vector3(0f, -0.085f, -0.38f), Quaternion.Euler(-28f, 0f, 0f), new Vector3(0.095f, 0.042f, 0.16f));
+
+            // 3. Glowing Arcane Crystal Socket embedded on both sides of the collar (scales & glows brighter every tier!)
             GameObject core = GameObject.CreatePrimitive(PrimitiveType.Cube);
             core.name = "PickArcaneCore";
             core.transform.SetParent(headPivot.transform, false);
-            core.transform.localPosition = new Vector3(0f, 0.03f, 0f);
+            core.transform.localPosition = new Vector3(0f, 0.03f, 0.02f);
             core.transform.localRotation = Quaternion.Euler(45f, 45f, 45f);
             core.transform.localScale = new Vector3(0.14f, 0.14f, 0.14f);
             Destroy(core.GetComponent<Collider>());
@@ -140,13 +179,13 @@ namespace MagicGame.Mining
             crystalCoreRend.sharedMaterial = coreMat;
             crystalCoreRend.shadowCastingMode = ShadowCastingMode.Off;
 
-            // 4. Tip Trail Renderer for buttery swing streaks
+            // 4. Tip Trail Renderer right at the front chopping point (+Z tip!)
             GameObject tipObj = new GameObject("PickTipTrail");
             tipObj.transform.SetParent(headPivot.transform, false);
-            tipObj.transform.localPosition = new Vector3(0.50f, -0.10f, 0f);
+            tipObj.transform.localPosition = new Vector3(0f, -0.14f, 0.54f);
             tipTrail = tipObj.AddComponent<TrailRenderer>();
             tipTrail.time = 0.14f;
-            tipTrail.startWidth = 0.24f;
+            tipTrail.startWidth = 0.22f;
             tipTrail.endWidth = 0.01f;
             tipTrail.emitting = false;
             tipTrail.sharedMaterial = AnimeVFXLibrary.GlowOrbMat;
@@ -336,6 +375,27 @@ namespace MagicGame.Mining
 
             Color accent = MiningProgressionManager.GetPickaxeAccentColor(tier);
             Color swingHDR = isSeismicFinisher ? new Color(5.5f, 3.6f, 0.85f, 1f) : accent * 3.8f;
+
+            // Trigger randomized Mixamo Pickaxe Swing animation (no repeating the exact same chop twice!)
+            if (playerAnimator != null)
+            {
+                int animIdx;
+                if (isSeismicFinisher)
+                {
+                    animIdx = 3;
+                }
+                else
+                {
+                    animIdx = Random.Range(0, 3);
+                    if (animIdx == lastSwingAnimIndex)
+                        animIdx = (animIdx + 1) % 3;
+                }
+                lastSwingAnimIndex = animIdx;
+                float speedScale = Mathf.Clamp(0.29f / Mathf.Max(0.10f, interval), 0.95f, 2.4f);
+                playerAnimator.SetFloat("PickaxeSpeedMult", speedScale);
+                playerAnimator.SetInteger("PickaxeSwingIndex", animIdx);
+                playerAnimator.SetTrigger("PickaxeSwingTrigger");
+            }
 
             if (animeJuice != null)
                 animeJuice.TriggerPickaxeSwing(origin + dir * 2.2f, 0.29f / Mathf.Max(0.10f, interval), swingHDR, swingAlternateFlip);

@@ -57,25 +57,36 @@ public static class MeshSlicer
         Transform meshTransform = target.transform;
         bool wasSkinned = false;
 
-        MeshFilter mf = target.GetComponentInChildren<MeshFilter>();
-        MeshRenderer mr = target.GetComponentInChildren<MeshRenderer>();
-
-        if (mf != null && mr != null && mf.sharedMesh != null)
+        // Prefer SkinnedMeshRenderer first (Mixamo rigged characters/zombies) so auxiliary VFX child MeshFilters never hijack the cut!
+        SkinnedMeshRenderer[] smrs = target.GetComponentsInChildren<SkinnedMeshRenderer>();
+        SkinnedMeshRenderer bestSmr = null;
+        int bestVertCount = 0;
+        for (int i = 0; i < smrs.Length; i++)
         {
-            sourceMesh = mf.sharedMesh;
-            sourceMaterials = mr.sharedMaterials;
-            meshTransform = mf.transform;
+            if (smrs[i] != null && smrs[i].enabled && smrs[i].sharedMesh != null && smrs[i].sharedMesh.vertexCount > bestVertCount)
+            {
+                bestSmr = smrs[i];
+                bestVertCount = smrs[i].sharedMesh.vertexCount;
+            }
+        }
+
+        if (bestSmr != null)
+        {
+            sourceMesh = new Mesh();
+            bestSmr.BakeMesh(sourceMesh, true);
+            sourceMaterials = bestSmr.sharedMaterials;
+            meshTransform = bestSmr.transform;
+            wasSkinned = true;
         }
         else
         {
-            SkinnedMeshRenderer smr = target.GetComponentInChildren<SkinnedMeshRenderer>();
-            if (smr != null)
+            MeshFilter mf = target.GetComponentInChildren<MeshFilter>();
+            MeshRenderer mr = mf != null ? mf.GetComponent<MeshRenderer>() : target.GetComponentInChildren<MeshRenderer>();
+            if (mf != null && mr != null && mf.sharedMesh != null)
             {
-                sourceMesh = new Mesh();
-                smr.BakeMesh(sourceMesh, true);
-                sourceMaterials = smr.sharedMaterials;
-                meshTransform = smr.transform;
-                wasSkinned = true;
+                sourceMesh = mf.sharedMesh;
+                sourceMaterials = mr.sharedMaterials;
+                meshTransform = mf.transform;
             }
         }
 

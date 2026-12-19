@@ -2133,30 +2133,23 @@ public class AnimeCharacterJuice : MonoBehaviour
 
     public void TriggerPickaxeSwing(Vector3 aimWorldPos, float speedMult, Color trailHDR, bool flipSwing)
     {
+        // Let the Mixamo Layer 1 Upperbody swing animation own the arm cleanly (no flat IK override!),
+        // while adding crisp spine aim-pitch toward ceilings/floors, squash-stretch punch, and hand trail!
         worldAimPoint = aimWorldPos;
         isAimingLook = false;
         SetHandChargeActive(false, Color.white);
 
+        if (armIKMode == ArmIKMode.CleaveSwipe)
+            armIKMode = ArmIKMode.None;
+
         Vector3 shoulder = GetRightShoulderPosition();
-        swipeMidDir = GetXYDirection(shoulder, aimWorldPos);
-        Vector3 perp = new Vector3(-swipeMidDir.y, swipeMidDir.x, 0f).normalized;
-        if (flipSwing) perp = -perp;
-        swipeSlashDir = perp;
-
-        swipeStartS = -0.82f;
-        currentSwipeS = swipeStartS;
-        actionElapsed = 0f;
-
-        armIKMode = ArmIKMode.CleaveSwipe;
-        lastActiveArmMode = ArmIKMode.CleaveSwipe;
-        aimFilterInitialized = false;
-        if (enableSpellArmIK)
-            currentRightArmIKWeight = maxArmIKWeight;
+        Vector3 aimDir = GetXYDirection(shoulder, aimWorldPos);
 
         scaleOffset = new Vector3(-0.07f, 0.09f, -0.07f);
         float facingSign = Mathf.Sign(transform.forward.x);
-        spineTwistYaw = (flipSwing ? -1f : 1f) * 14f * facingSign;
-        spineRecoilPitch = Mathf.Clamp(-swipeMidDir.y * 10f, -12f, 12f);
+        spineTwistYaw = (flipSwing ? -1f : 1f) * 12f * facingSign;
+        // Aim upper chest cleanly upward when mining ceilings, downward when mining floors!
+        spineRecoilPitch = Mathf.Clamp(-aimDir.y * 28f, -26f, 28f);
         ActivateHandTrail(trailHDR);
     }
 

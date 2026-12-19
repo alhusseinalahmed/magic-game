@@ -328,14 +328,35 @@ namespace MagicGame.Mining
             CarvePocket(shaftMinX + 1, 7, 2, 1);
             SpawnGeodeAtCell(shaftMinX + 1, 7, OreType.Amethyst, 55f, 5, 1.15f, false);
 
-            // 3. Carve 4 Buried Treasure Vaults with glowing lanterns, Giant Geodes & Vault Guardians!
+            // 3. Carve 4 Buried Treasure Vaults with glowing lanterns, Giant Geodes & Mixamo Zombie Vault Guardians!
             BuildTreasureVault(20, 16, OreType.Amethyst, EnemyArchetype.Striker, 1);
             BuildTreasureVault(39, 32, OreType.Gold, EnemyArchetype.Caster, 1);
             BuildTreasureVault(22, 52, OreType.Ruby, EnemyArchetype.ShieldedHeavy, 1);
             BuildTreasureVault(37, 68, OreType.Mythril, EnemyArchetype.ShieldedHeavy, 2);
 
+            // 3b. Build 3 SteamWorld Dig 2-inspired Underground Arcane Waystones (Fast-Travel Stations!)
+            BuildWaystoneStation(30, 16, "Mossy Caverns", 24);
+            BuildWaystoneStation(29, 36, "Obsidian Gate", 54);
+            BuildWaystoneStation(30, 57, "Arcane Outpost", 86);
+
+            // 3c. Hide 10 sparkling Ancient Relic Caches in rock pockets for exploration dopamine!
+            int relicsPlaced = 0;
+            for (int attempt = 0; attempt < 200 && relicsPlaced < 10; attempt++)
+            {
+                int rx = Random.Range(5, gridWidth - 5);
+                int ry = Random.Range(6, gridDepth - 8);
+                if (!vaultTile[rx, ry] && blocks[rx, ry] != MineBlockType.Empty && blocks[rx, ry] != MineBlockType.Bedrock)
+                {
+                    SetBlockRaw(rx, ry, MineBlockType.AncientRelic);
+                    relicsPlaced++;
+                }
+            }
+
             // 4. Carve the Grand Ancient Core Chamber near bottom (depth ~115m)!
             BuildAncientCoreChamber(30, gridDepth - 7);
+
+            // 4b. Decorate natural caves with glowing biome stalactites & wooden mine support props!
+            DecorateNaturalCavernsWithProps();
 
             // 5. Scatter ~12 bonus Giant Sliceable Crystal Geodes in natural caves at all depths
             int geodesPlaced = 0;
@@ -492,6 +513,75 @@ namespace MagicGame.Mining
             {
                 float xOff = (i == 0 ? -2.2f : 2.2f);
                 SpawnVaultGuardian(guardianType, new Vector3(center.x + xOff, CellToWorldCenter(cx, cy + 1).y - 0.35f, 0f));
+            }
+        }
+
+        private void BuildWaystoneStation(int cx, int cy, string name, int depthM)
+        {
+            // Carve a cozy 5x3 cavern outpost with timber frame, warm lantern, and Arcane Waystone!
+            for (int y = cy - 1; y <= cy + 1; y++)
+            {
+                for (int x = cx - 2; x <= cx + 2; x++)
+                {
+                    if (!InBounds(x, y) || blocks[x, y] == MineBlockType.Bedrock) continue;
+                    vaultTile[x, y] = true;
+                    SetBlockRaw(x, y, MineBlockType.Empty);
+                }
+            }
+            // Solid floor under the Waystone so player lands safely
+            for (int x = cx - 2; x <= cx + 2; x++)
+            {
+                if (InBounds(x, cy + 2) && blocks[x, cy + 2] == MineBlockType.Empty)
+                    SetBlockRaw(x, cy + 2, MineBlockType.VaultBrick);
+            }
+
+            Vector3 floorPos = CellToWorldCenter(cx, cy + 1) + Vector3.down * (blockSize * 0.5f);
+            ArcaneWaystone.Spawn(floorPos, name, depthM, surfacePad: false, specialsRoot.transform);
+        }
+
+        private void DecorateNaturalCavernsWithProps()
+        {
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Material mossCrystalMat = new Material(lit);
+            mossCrystalMat.color = new Color(0.28f, 0.94f, 0.72f);
+            if (mossCrystalMat.HasProperty("_EmissionColor"))
+            {
+                mossCrystalMat.EnableKeyword("_EMISSION");
+                mossCrystalMat.SetColor("_EmissionColor", new Color(0.20f, 0.85f, 0.65f) * 1.1f);
+            }
+
+            Material obsidianCrystalMat = new Material(lit);
+            obsidianCrystalMat.color = new Color(0.84f, 0.34f, 1.0f);
+            if (obsidianCrystalMat.HasProperty("_EmissionColor"))
+            {
+                obsidianCrystalMat.EnableKeyword("_EMISSION");
+                obsidianCrystalMat.SetColor("_EmissionColor", new Color(0.75f, 0.22f, 1.0f) * 1.25f);
+            }
+
+            int props = 0;
+            for (int y = 6; y < gridDepth - 6 && props < 52; y += 2)
+            {
+                for (int x = 3; x < gridWidth - 3 && props < 52; x += 3)
+                {
+                    if (vaultTile[x, y]) continue;
+                    // Hanging stalactite / glowing cave crystal on ceiling of hollow caverns (placed behind at Z = +0.72!)
+                    if (blocks[x, y] == MineBlockType.Empty && blocks[x, y - 1] != MineBlockType.Empty)
+                    {
+                        float depthM = y * blockSize;
+                        GameObject spire = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        spire.name = "CaveCrystalSpire";
+                        spire.transform.SetParent(specialsRoot.transform, false);
+                        Vector3 pos = CellToWorldCenter(x, y);
+                        spire.transform.position = new Vector3(pos.x, pos.y + blockSize * 0.25f, 0.78f);
+                        spire.transform.rotation = Quaternion.Euler(0f, 0f, Random.Range(-14f, 14f));
+                        spire.transform.localScale = new Vector3(0.24f, Random.Range(0.55f, 1.05f), 0.24f);
+                        Destroy(spire.GetComponent<Collider>());
+                        var mr = spire.GetComponent<MeshRenderer>();
+                        mr.sharedMaterial = depthM < 52f ? mossCrystalMat : obsidianCrystalMat;
+                        mr.shadowCastingMode = ShadowCastingMode.Off;
+                        props++;
+                    }
+                }
             }
         }
 
@@ -666,6 +756,13 @@ namespace MagicGame.Mining
                         OrePickup.Spawn(def.dropOre, center + new Vector3(Random.Range(-0.22f, 0.22f), Random.Range(-0.15f, 0.22f), 0f), pop);
                     }
                     AnimeVFXLibrary.SpawnImpactFlare(center + Vector3.back * 0.35f, def.oreGlowColor * 3.5f, def.oreGlowColor * 2f, 1.45f, 0.20f, false);
+                    if (type == MineBlockType.AncientRelic && MiningProgressionManager.Instance != null)
+                    {
+                        int bonus = Mathf.RoundToInt(95 + (y * blockSize) * 4.5f);
+                        MiningProgressionManager.Instance.AddBonusGold(bonus);
+                        AnimeAudioManager.PlayGeodeJackpot();
+                        MiningHUDAndShopUI.SpawnFloatingText(center + Vector3.up * 0.8f, $"RELIC FOUND! +${bonus}!", new Color(1f, 0.92f, 0.30f), 1.4f);
+                    }
                 }
 
                 if (MiningProgressionManager.Instance != null)
@@ -848,19 +945,16 @@ namespace MagicGame.Mining
 
                     if (type == MineBlockType.Empty)
                     {
-                        // Draw dark recessed cavern backwall behind dug tunnels (skip row 0 shaft lip so sky opens cleanly!)
-                        if (y >= 1)
-                        {
-                            Color wc = vaultTile[x, y]
-                                ? new Color(0.28f, 0.24f, 0.19f) * shade
-                                : bgWallCol * shade;
-                            AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0,
-                                new Vector3(center.x - half, center.y - half, zCavernWall),
-                                new Vector3(center.x - half, center.y + half, zCavernWall),
-                                new Vector3(center.x + half, center.y + half, zCavernWall),
-                                new Vector3(center.x + half, center.y - half, zCavernWall),
-                                Vector3.back, wc);
-                        }
+                        // Draw dark recessed cavern backwall behind dug tunnels & inside the shaft mouth so sky never peeks through!
+                        Color wc = vaultTile[x, y]
+                            ? new Color(0.28f, 0.24f, 0.19f) * shade
+                            : bgWallCol * shade;
+                        AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0,
+                            new Vector3(center.x - half, center.y - half, zCavernWall),
+                            new Vector3(center.x - half, center.y + half, zCavernWall),
+                            new Vector3(center.x + half, center.y + half, zCavernWall),
+                            new Vector3(center.x + half, center.y - half, zCavernWall),
+                            Vector3.back, wc);
                         continue;
                     }
 
@@ -970,6 +1064,12 @@ namespace MagicGame.Mining
                             new Vector3(center.x + half, center.y - half, 1.1f));
                     }
 
+                    // Crisp visual fracture cracks on damaged blocks (SteamWorld Dig 2 tactile feedback!)
+                    if (hpFrac < 0.96f)
+                    {
+                        EmitBlockCracks(center, zFront - 0.018f, 1f - hpFrac);
+                    }
+
                     // Glowing protruding crystal nuggets on Ore blocks (Submesh 1!)
                     if (MiningCatalog.IsOreBlock(type))
                     {
@@ -1033,6 +1133,34 @@ namespace MagicGame.Mining
                 AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris1, tip, bot, left, Vector3.back, glowCol * 0.82f);
                 AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris1, tip, left, top, Vector3.back, bright);
             }
+        }
+
+        private void EmitBlockCracks(Vector3 center, float z, float dmg01)
+        {
+            Color crackCol = new Color(0.06f, 0.04f, 0.05f);
+            float w = 0.045f + dmg01 * 0.03f;
+            float span = blockSize * (0.28f + dmg01 * 0.16f);
+
+            // Stage 1: Diagonal fracture line
+            AddCrackBar(center + new Vector3(-span, span * 0.65f, z), center + new Vector3(span * 0.75f, -span * 0.85f, z), w, crackCol);
+
+            // Stage 2: Cross fracture line (>35% damaged)
+            if (dmg01 > 0.35f)
+                AddCrackBar(center + new Vector3(span * 0.85f, span * 0.55f, z), center + new Vector3(-span * 0.75f, -span * 0.65f, z), w, crackCol);
+
+            // Stage 3: Deep shatter splinter (>68% damaged)
+            if (dmg01 > 0.68f)
+                AddCrackBar(center + new Vector3(-span * 0.9f, -span * 0.1f, z), center + new Vector3(span * 0.9f, span * 0.15f, z), w * 0.9f, crackCol);
+        }
+
+        private void AddCrackBar(Vector3 p0, Vector3 p1, float halfThick, Color col)
+        {
+            Vector3 d = (p1 - p0);
+            d.z = 0f;
+            Vector3 perp = new Vector3(-d.y, d.x, 0f).normalized * halfThick;
+            AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0,
+                p0 - perp, p0 + perp, p1 + perp, p1 - perp,
+                Vector3.back, col);
         }
 
         private void EmitRuneStrip(Vector3 center, float zFront, Color gold)

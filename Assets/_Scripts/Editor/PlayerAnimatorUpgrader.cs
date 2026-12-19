@@ -53,6 +53,11 @@ public static class PlayerAnimatorUpgrader
         RemoveParamIfExists(ctrl, "PunchSpeedMult");
         RemoveParamIfExists(ctrl, "IsInFightStance");
 
+        // Randomized Mixamo Pickaxe Swing parameters
+        EnsureParam(ctrl, "PickaxeSwingTrigger", AnimatorControllerParameterType.Trigger);
+        EnsureParam(ctrl, "PickaxeSwingIndex", AnimatorControllerParameterType.Int);
+        EnsureParam(ctrl, "PickaxeSpeedMult", AnimatorControllerParameterType.Float);
+
         // 2. Discover & configure any Mixamo FBX clips in Assets/_Animations/
         string[] fbxFiles = Directory.Exists(AnimDir)
             ? Directory.GetFiles(AnimDir, "*.fbx", SearchOption.TopDirectoryOnly)
@@ -66,6 +71,10 @@ public static class PlayerAnimatorUpgrader
         AnimationClip clipFlying = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, "flying", "flight");
         AnimationClip clipHit = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "hit reaction", "stomach hit", "reaction");
         AnimationClip clipDeath = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "death", "dying");
+        // Trimmed snappy Mixamo Pickaxe swings (cut idle wind-up so chops snap immediately!)
+        AnimationClip clipPickHoriz = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 16f, 56f, "melee attack horizontal", "attack horizontal");
+        AnimationClip clipPick360 = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 18f, 64f, "melee attack 360", "360 high");
+        AnimationClip clipPickDown = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 14f, 54f, "melee attack downward", "attack downward", "mining");
 
         AnimatorStateMachine sm = ctrl.layers[0].stateMachine;
         AnimatorState idleState = FindStateExact(sm, "Idle") ?? FindStateByKeywords(sm, "idle");
@@ -300,7 +309,7 @@ public static class PlayerAnimatorUpgrader
         if (flightRef != null)
             EnsureAnyStateTransition(sm, flightRef, 0.12f, (AnimatorConditionMode.If, "IsFlying", 0f));
 
-        // 10. Clean out scrapped Sword & Boxing states on Layer 1 so procedural Pickaxe + Spell IK owns the arms cleanly
+        // 10. Clean out scrapped Sword & Boxing states on Layer 1 and wire Randomized Mixamo Pickaxe Swings!
         if (ctrl.layers.Length > 1)
         {
             AnimatorStateMachine upperSm = ctrl.layers[1].stateMachine;
@@ -311,7 +320,7 @@ public static class PlayerAnimatorUpgrader
                 upperSm.defaultState = emptyUpper;
             }
 
-            string[] oldUpperStates = { "Sword Idle", "Sword Slash 1", "Sword Slash 2", "Sword Slash 3", "Fight Idle", "Punch 1", "Punch 2", "Punch 3", "Punch 4", "Punch 5" };
+            string[] oldUpperStates = { "Sword Idle", "Sword Slash 1", "Sword Slash 2", "Sword Slash 3", "Fight Idle", "Punch 1", "Punch 2", "Punch 3", "Punch 4", "Punch 5", "PickSwing 0", "PickSwing 1", "PickSwing 2", "PickSwing 3" };
             foreach (string oldName in oldUpperStates)
             {
                 AnimatorState oldSt = FindStateExact(upperSm, oldName);
@@ -322,7 +331,40 @@ public static class PlayerAnimatorUpgrader
                     if (tr.destinationState == oldSt) emptyUpper.RemoveTransition(tr);
                 upperSm.RemoveState(oldSt);
             }
-            wired.Add("Layer 1 Cleaned (Pickaxe + Spell IK Ready)");
+
+            AnimationClip cPrimary = clipPickHoriz ?? clipPickDown ?? clipPick360;
+            AnimationClip cHeavy = clipPick360 ?? clipPickDown ?? clipPickHoriz;
+            AnimationClip cAlt = clipPickDown ?? clipPickHoriz ?? clipPick360;
+
+            if (cPrimary != null)
+            {
+                AnimatorState sw0 = GetOrCreateState(upperSm, "PickSwing 0", cPrimary, new Vector3(520f, -20f, 0f));
+                AnimatorState sw1 = GetOrCreateState(upperSm, "PickSwing 1", cAlt, new Vector3(520f, 60f, 0f));
+                AnimatorState sw2 = GetOrCreateState(upperSm, "PickSwing 2", cHeavy, new Vector3(520f, 140f, 0f));
+                AnimatorState sw3 = GetOrCreateState(upperSm, "PickSwing 3", cHeavy, new Vector3(520f, 220f, 0f));
+
+                sw0.mirror = false; sw0.speed = 2.05f;
+                sw1.mirror = true;  sw1.speed = 2.15f; // Crisp alternating backhand chop!
+                sw2.mirror = false; sw2.speed = 2.25f;
+                sw3.mirror = true;  sw3.speed = 2.10f; // Big Seismic sweep!
+
+                var swingStates = new[] { sw0, sw1, sw2, sw3 };
+                for (int i = 0; i < swingStates.Length; i++)
+                {
+                    var st = swingStates[i];
+                    st.speedParameterActive = true;
+                    st.speedParameter = "PickaxeSpeedMult";
+                    foreach (var tr in st.transitions.ToArray())
+                        st.RemoveTransition(tr);
+
+                    EnsureTransition(st, emptyUpper, 0.08f, true, exitTimeOverride: 0.80f);
+                    EnsureAnyStateTransition(upperSm, st, 0.03f,
+                        (AnimatorConditionMode.If, "PickaxeSwingTrigger", 0f),
+                        (AnimatorConditionMode.Equals, "PickaxeSwingIndex", (float)i));
+                }
+
+                wired.Add($"Randomized Mixamo Pickaxe Swings ({cPrimary.name} + {cHeavy.name})");
+            }
         }
 
         EditorUtility.SetDirty(ctrl);

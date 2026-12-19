@@ -264,6 +264,29 @@ namespace MagicGame.Mining
             DrawWorldSign(hub.shaftCenterPos + new Vector3(0f, 5.25f, 1.0f),
                 "▼ MINE SHAFT ▼",
                 new Color(0.45f, 0.96f, 1.0f));
+
+            // Draw crisp Waystone Fast-Travel prompts (SteamWorld Dig 2 Pneumatube signs!)
+            for (int i = 0; i < ArcaneWaystone.AllWaystones.Count; i++)
+            {
+                ArcaneWaystone ws = ArcaneWaystone.AllWaystones[i];
+                if (ws == null) continue;
+                if (ws.isSurfaceReturnPad)
+                {
+                    ArcaneWaystone deep = ArcaneWaystone.GetDeepestUnlockedUnderground();
+                    string txt = deep != null
+                        ? (ws.IsPlayerNearby ? $"[E] WARP TO -{deep.depthMeters}m {deep.stationName.ToUpper()}!" : $"WAYSTONE (-{deep.depthMeters}m)")
+                        : "WAYSTONE (FIND ONE BELOW)";
+                    DrawWorldSign(ws.transform.position + new Vector3(0f, 3.2f, 0.6f), txt,
+                        deep != null ? new Color(0.32f, 0.96f, 1f) : new Color(0.70f, 0.76f, 0.85f));
+                }
+                else if (ws.IsPlayerNearby || ws.isUnlocked)
+                {
+                    string txt = ws.IsPlayerNearby
+                        ? "[E] WARP TO SURFACE SELL PAD!"
+                        : $"WAYSTONE: {ws.stationName.ToUpper()}";
+                    DrawWorldSign(ws.transform.position + new Vector3(0f, 3.1f, 0.6f), txt, new Color(0.32f, 0.96f, 1f));
+                }
+            }
         }
 
         private void DrawWorldSign(Vector3 worldPos, string text, Color col)

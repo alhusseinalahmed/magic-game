@@ -228,6 +228,9 @@ namespace MagicGame.Mining
             sLight.intensity = 6.5f;
             sLight.range = 12f;
             sLight.shadows = LightShadows.None;
+
+            // 4. SURFACE RETURN WAYSTONE right beside the Mine Entrance (X = +7.8, Y = 0)
+            ArcaneWaystone.Spawn(new Vector3(7.8f, 0f, 0f), "Surface Hub", 0, surfacePad: true, root.transform);
         }
 
         private static GameObject MakePart(Transform parent, PrimitiveType type, string name, Vector3 pos, Vector3 scale, Material mat)

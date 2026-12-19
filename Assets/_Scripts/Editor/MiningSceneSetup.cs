@@ -26,8 +26,9 @@ public static class MiningSceneSetup
         int groundLayer = LayerMask.NameToLayer("Ground");
         if (groundLayer < 0) groundLayer = 0;
 
-        // 1. Clean Animator Controller (strip scrapped boxing states/params)
+        // 1. Clean Animator Controller (wire Randomized Mixamo Pickaxe swings!) & Build Mixamo Zombie Vault Guardians!
         PlayerAnimatorUpgrader.UpgradePlayerAnimator();
+        ZombieEnemyBuilder.BuildAllZombieGuardians();
 
         // 2. Carve the 6m Mine Entrance Shaft (X = 0..6) cleanly out of Meadow_PlayableFloor
         CarveMineEntranceInMeadowFloor(groundLayer);
@@ -119,9 +120,9 @@ public static class MiningSceneSetup
         grid.topY = 0f;
         grid.shaftMinX = 28;
         grid.shaftMaxX = 31;
-        grid.strikerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Prefabs/Enemies/ShadowStriker.prefab");
-        grid.casterPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Prefabs/Enemies/CrystalSentinel.prefab");
-        grid.shieldedHeavyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Prefabs/Enemies/RunicShieldedGolem.prefab");
+        grid.strikerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Prefabs/Enemies/Enemy_ShadowStriker.prefab");
+        grid.casterPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Prefabs/Enemies/Enemy_CrystalSentinel.prefab");
+        grid.shieldedHeavyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Prefabs/Enemies/Enemy_RunicGolem.prefab");
 
         var hub = systemsRoot.AddComponent<SurfaceMiningHub>();
         hub.sellPadPos = new Vector3(-2.8f, 0f, 0f);

@@ -28,7 +28,8 @@ namespace MagicGame.Mining
         GoldOre = 23,
         RubyOre = 24,
         MythrilOre = 25,
-        CoreCrystalOre = 26
+        CoreCrystalOre = 26,
+        AncientRelic = 27
     }
 
     public enum OreType : byte
@@ -188,6 +189,14 @@ namespace MagicGame.Mining
                         oreGlowColor = new Color(1.0f, 0.72f, 0.28f),
                         dropOre = OreType.CoreShard, minDrops = 1, maxDrops = 2
                     };
+                case MineBlockType.AncientRelic:
+                    return new BlockDefinition
+                    {
+                        type = type, displayName = "Buried Relic Cache", maxHp = 65f, minPickaxeTier = 1,
+                        topColor = new Color(0.58f, 0.48f, 0.24f), sideColor = new Color(0.42f, 0.32f, 0.16f),
+                        oreGlowColor = new Color(1.0f, 0.92f, 0.35f),
+                        dropOre = OreType.Gold, minDrops = 2, maxDrops = 4
+                    };
                 default:
                     return new BlockDefinition { type = MineBlockType.Empty, displayName = "Air", maxHp = 1f };
             }
@@ -287,7 +296,7 @@ namespace MagicGame.Mining
 
         public static bool IsOreBlock(MineBlockType t)
         {
-            return t >= MineBlockType.CopperOre && t <= MineBlockType.CoreCrystalOre;
+            return t >= MineBlockType.CopperOre && t <= MineBlockType.AncientRelic;
         }
     }
 }
