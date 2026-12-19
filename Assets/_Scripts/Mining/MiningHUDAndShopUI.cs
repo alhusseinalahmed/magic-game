@@ -250,7 +250,7 @@ namespace MagicGame.Mining
             SurfaceMiningHub hub = SurfaceMiningHub.Instance;
             MiningProgressionManager prog = MiningProgressionManager.Instance;
 
-            DrawWorldSign(hub.forgePos + new Vector3(0f, 3.65f, 0.8f),
+            DrawWorldSign(hub.forgePos + new Vector3(0f, 4.45f, 1.2f),
                 hub.IsPlayerNearForge ? "[E] OPEN UPGRADE FORGE!" : "UPGRADE FORGE [E]",
                 hub.IsPlayerNearForge ? new Color(1f, 0.88f, 0.30f) : new Color(0.95f, 0.85f, 0.65f));
 

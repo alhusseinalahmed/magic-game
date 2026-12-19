@@ -42,8 +42,24 @@ namespace MagicGame.Mining
         private int seismicSwingCounter;
         private float recallCooldownTimer;
         private bool swingAlternateFlip;
-        private int lastSwingAnimIndex = -1;
         private Animator playerAnimator;
+
+        // Smooth 3-Phase Procedural Right-Arm Mining Chop Rig (zero jank, zero wrong-hand mirror!)
+        private Transform rightUpperArmBone;
+        private Transform rightLowerArmBone;
+        private Transform rightHandBone;
+        private Transform upperChestBone;
+        private float chopAnimElapsed = 99f;
+        private float chopAnimDuration = 0.28f;
+        private float chopBlendWeight;
+        private float chopAimPitchDeg;
+        private float chopVariantRoll;
+        private bool chopIsHeavy;
+        private bool pendingImpactTriggered;
+        private Vector3 pendingAimDir;
+        private Vector2Int pendingAimCell;
+        private bool pendingHasAimCell;
+        private bool pendingIsSeismic;
 
         private Vector2Int currentAimCell = new Vector2Int(-1, -1);
         private bool hasAimCell;
@@ -78,7 +94,14 @@ namespace MagicGame.Mining
             playerAnimator = GetComponentInChildren<Animator>();
             Transform handBone = null;
             if (playerAnimator != null && playerAnimator.isHuman)
+            {
                 handBone = playerAnimator.GetBoneTransform(HumanBodyBones.RightHand);
+                rightUpperArmBone = playerAnimator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+                rightLowerArmBone = playerAnimator.GetBoneTransform(HumanBodyBones.RightLowerArm);
+                rightHandBone = handBone;
+                upperChestBone = playerAnimator.GetBoneTransform(HumanBodyBones.UpperChest)
+                    ?? playerAnimator.GetBoneTransform(HumanBodyBones.Chest);
+            }
             if (handBone == null && animeJuice != null)
                 handBone = animeJuice.rightHandBone;
             if (handBone == null) handBone = transform;
@@ -288,7 +311,103 @@ namespace MagicGame.Mining
 
             if (lmbHeld && canSwing && swingCooldown <= 0f)
             {
-                PerformPickaxeSwing();
+                StartPickaxeChop();
+            }
+
+            // Advance 3-phase chop animation and fire the rock impact at the exact downswing contact frame (u = 0.42)!
+            if (chopAnimElapsed < chopAnimDuration)
+            {
+                chopAnimElapsed += Time.deltaTime;
+                float u = Mathf.Clamp01(chopAnimElapsed / Mathf.Max(0.08f, chopAnimDuration));
+                if (!pendingImpactTriggered && u >= 0.40f)
+                {
+                    pendingImpactTriggered = true;
+                    ExecutePickaxeImpact();
+                }
+            }
+        }
+
+        private void LateUpdate()
+        {
+            // Apply silky-smooth 3-phase right-arm mining chop directly after Animator evaluation
+            // (yields cleanly whenever Cleave/Aard/Wall-Brace IK is active!)
+            if (rightUpperArmBone == null || rightLowerArmBone == null || rightHandBone == null) return;
+            if (animeJuice != null && animeJuice.IsSpellOrWallArmIKActive)
+            {
+                chopBlendWeight = Mathf.Lerp(chopBlendWeight, 0f, Time.unscaledDeltaTime * 24f);
+                return;
+            }
+
+            float dt = Time.deltaTime;
+            bool swinging = chopAnimElapsed < chopAnimDuration;
+            float targetBlend = swinging ? 1f : 0f;
+            chopBlendWeight = Mathf.Lerp(chopBlendWeight, targetBlend, 1f - Mathf.Exp(-(swinging ? 34f : 12f) * dt));
+            if (chopBlendWeight < 0.01f) return;
+
+            float u = Mathf.Clamp01(chopAnimElapsed / Mathf.Max(0.08f, chopAnimDuration));
+
+            // 3-Phase Weighty Mining Chop Curve:
+            //   0.00 -> 0.30 : Crisp overhead anticipation raise (arm cocks back cleanly)
+            //   0.30 -> 0.56 : Fast decisive downward strike right into the rock block!
+            //   0.56 -> 1.00 : Soft cushioned hit-recoil bounce back to ready!
+            float swingAngle;
+            float elbowBend;
+            float wristSnap;
+            if (u < 0.30f)
+            {
+                float t = u / 0.30f;
+                float ease = 1f - (1f - t) * (1f - t);
+                swingAngle = Mathf.Lerp(-12f, chopIsHeavy ? -112f : -88f, ease);
+                elbowBend = Mathf.Lerp(26f, 68f, ease);
+                wristSnap = Mathf.Lerp(0f, -32f, ease);
+            }
+            else if (u < 0.56f)
+            {
+                float t = (u - 0.30f) / 0.26f;
+                float ease = t * t * (3f - 2f * t);
+                swingAngle = Mathf.Lerp(chopIsHeavy ? -112f : -88f, chopIsHeavy ? 52f : 38f, ease);
+                elbowBend = Mathf.Lerp(68f, 14f, ease);
+                wristSnap = Mathf.Lerp(-32f, 34f, ease);
+            }
+            else
+            {
+                float t = (u - 0.56f) / 0.44f;
+                float recoil = Mathf.Sin(t * Mathf.PI) * 14f;
+                swingAngle = Mathf.Lerp(chopIsHeavy ? 52f : 38f, 6f, t) - recoil;
+                elbowBend = Mathf.Lerp(14f, 32f, t);
+                wristSnap = Mathf.Lerp(34f, 0f, t);
+            }
+
+            // World-space character right/forward axes so the chop cleanly arcs along the player's facing plane!
+            Transform vis = playerAnimator != null ? playerAnimator.transform : transform;
+            Vector3 charRight = vis.right;
+            Vector3 charFwd = vis.forward;
+            Vector3 charUp = vis.up;
+
+            // Aim pitch tilts the whole chop plane smoothly toward ceilings (+up), walls (level), or floors (-down)!
+            float totalPitch = swingAngle - chopAimPitchDeg * 0.65f;
+
+            // Apply smooth additive shoulder pitch + subtle organic variant roll
+            Quaternion upperDelta = Quaternion.AngleAxis(totalPitch * chopBlendWeight, charRight)
+                * Quaternion.AngleAxis(chopVariantRoll * chopBlendWeight, charFwd);
+            rightUpperArmBone.rotation = upperDelta * rightUpperArmBone.rotation;
+
+            // Natural elbow cock on backswing -> crisp extension on strike!
+            Quaternion elbowDelta = Quaternion.AngleAxis(-elbowBend * chopBlendWeight, charRight);
+            rightLowerArmBone.rotation = elbowDelta * rightLowerArmBone.rotation;
+
+            // Crisp wrist flick at impact so the curved pickaxe spike bites straight into the stone!
+            Quaternion wristDelta = Quaternion.AngleAxis(wristSnap * chopBlendWeight, charRight);
+            rightHandBone.rotation = wristDelta * rightHandBone.rotation;
+
+            // Subtle upper-torso follow-through lean (cozy & weighty, zero wild spinning!)
+            if (upperChestBone != null)
+            {
+                float torsoPitch = Mathf.Clamp(swingAngle * 0.16f - chopAimPitchDeg * 0.22f, -18f, 20f) * chopBlendWeight;
+                float torsoYaw = (chopVariantRoll * 0.6f) * chopBlendWeight;
+                upperChestBone.rotation = Quaternion.AngleAxis(torsoPitch, charRight)
+                    * Quaternion.AngleAxis(torsoYaw, charUp)
+                    * upperChestBone.rotation;
             }
         }
 
@@ -344,14 +463,12 @@ namespace MagicGame.Mining
             }
         }
 
-        private void PerformPickaxeSwing()
+        private void StartPickaxeChop()
         {
             MiningProgressionManager prog = MiningProgressionManager.Instance;
             int tier = prog != null ? prog.PickaxeTier : 1;
-            float baseDmg = prog != null ? prog.PickaxeDamage : 16f;
             float interval = prog != null ? prog.PickaxeSwingInterval : 0.29f;
             bool seismicUnlocked = prog != null && prog.HasSeismicCombo;
-            float splashRad = prog != null ? prog.PickaxeSplashRadius : 0f;
 
             swingCooldown = interval;
             swingAlternateFlip = !swingAlternateFlip;
@@ -373,37 +490,36 @@ namespace MagicGame.Mining
             seismicSwingCounter++;
             bool isSeismicFinisher = seismicUnlocked && (seismicSwingCounter % 4 == 0);
 
-            Color accent = MiningProgressionManager.GetPickaxeAccentColor(tier);
-            Color swingHDR = isSeismicFinisher ? new Color(5.5f, 3.6f, 0.85f, 1f) : accent * 3.8f;
+            // Start smooth 3-phase chop animation synchronized to exact swing interval!
+            chopAnimElapsed = 0f;
+            chopAnimDuration = Mathf.Max(0.14f, interval * 0.96f);
+            chopAimPitchDeg = Mathf.Clamp(Mathf.Atan2(dir.y, Mathf.Max(0.25f, Mathf.Abs(dir.x))) * Mathf.Rad2Deg, -62f, 62f);
+            chopVariantRoll = (swingAlternateFlip ? 1f : -1f) * Random.Range(5f, 13f);
+            chopIsHeavy = isSeismicFinisher;
 
-            // Trigger randomized Mixamo Pickaxe Swing animation (no repeating the exact same chop twice!)
-            if (playerAnimator != null)
-            {
-                int animIdx;
-                if (isSeismicFinisher)
-                {
-                    animIdx = 3;
-                }
-                else
-                {
-                    animIdx = Random.Range(0, 3);
-                    if (animIdx == lastSwingAnimIndex)
-                        animIdx = (animIdx + 1) % 3;
-                }
-                lastSwingAnimIndex = animIdx;
-                float speedScale = Mathf.Clamp(0.29f / Mathf.Max(0.10f, interval), 0.95f, 2.4f);
-                playerAnimator.SetFloat("PickaxeSpeedMult", speedScale);
-                playerAnimator.SetInteger("PickaxeSwingIndex", animIdx);
-                playerAnimator.SetTrigger("PickaxeSwingTrigger");
-            }
-
-            if (animeJuice != null)
-                animeJuice.TriggerPickaxeSwing(origin + dir * 2.2f, 0.29f / Mathf.Max(0.10f, interval), swingHDR, swingAlternateFlip);
+            pendingImpactTriggered = false;
+            pendingAimDir = dir;
+            pendingAimCell = currentAimCell;
+            pendingHasAimCell = hasAimCell;
+            pendingIsSeismic = isSeismicFinisher;
 
             if (tipTrail != null)
-                StartCoroutine(FlashTipTrailRoutine(Mathf.Min(swingArcFlashDuration, interval * 0.82f)));
+                StartCoroutine(FlashTipTrailRoutine(Mathf.Min(swingArcFlashDuration, interval * 0.72f)));
 
             AnimeAudioManager.PlayPickaxeSwing(isSeismicFinisher ? 0.85f : 1.0f + (tier - 1) * 0.05f);
+        }
+
+        private void ExecutePickaxeImpact()
+        {
+            MiningProgressionManager prog = MiningProgressionManager.Instance;
+            int tier = prog != null ? prog.PickaxeTier : 1;
+            float baseDmg = prog != null ? prog.PickaxeDamage : 16f;
+            float splashRad = prog != null ? prog.PickaxeSplashRadius : 0f;
+            bool isSeismicFinisher = pendingIsSeismic;
+
+            Vector3 origin = transform.position + Vector3.up * 0.95f;
+            Vector3 dir = pendingAimDir.sqrMagnitude > 0.01f ? pendingAimDir : Vector3.right;
+            Color accent = MiningProgressionManager.GetPickaxeAccentColor(tier);
 
             bool hitAnything = false;
 
@@ -415,16 +531,19 @@ namespace MagicGame.Mining
             if (HitNearbyGeodes(origin, dir, baseDmg * (isSeismicFinisher ? 1.65f : 1.0f)))
                 hitAnything = true;
 
-            // 3. Damage targeted block in MineWorldGrid (+ Splash / Seismic AoE!)
+            // 3. Damage targeted block in MineWorldGrid (ZERO camera shake on normal mining!)
             MineWorldGrid grid = MineWorldGrid.Instance;
-            if (grid != null && hasAimCell)
+            Vector2Int targetCell = hasAimCell ? currentAimCell : pendingAimCell;
+            bool hasTarget = hasAimCell || pendingHasAimCell;
+
+            if (grid != null && hasTarget)
             {
-                Vector3 blockPos = grid.CellToWorldCenter(currentAimCell.x, currentAimCell.y);
-                MineBlockType bt = grid.GetBlock(currentAimCell.x, currentAimCell.y);
+                Vector3 blockPos = grid.CellToWorldCenter(targetCell.x, targetCell.y);
+                MineBlockType bt = grid.GetBlock(targetCell.x, targetCell.y);
                 bool wasOre = MiningCatalog.IsOreBlock(bt);
 
                 float dmg = baseDmg * (isSeismicFinisher ? 1.85f : 1.0f);
-                MineWorldGrid.MineHitResult res = grid.DamageBlock(currentAimCell.x, currentAimCell.y, dmg, tier, dir);
+                MineWorldGrid.MineHitResult res = grid.DamageBlock(targetCell.x, targetCell.y, dmg, tier, dir);
 
                 if (res == MineWorldGrid.MineHitResult.Broken || res == MineWorldGrid.MineHitResult.Damaged)
                 {
@@ -432,15 +551,9 @@ namespace MagicGame.Mining
                     bool broke = res == MineWorldGrid.MineHitResult.Broken;
 
                     if (broke)
-                    {
                         AnimeAudioManager.PlayBlockBreak(wasOre);
-                        if (smoothCam != null) smoothCam.TriggerSlashImpact(dir, wasOre ? 0.26f : 0.16f);
-                    }
                     else
-                    {
                         AnimeAudioManager.PlayRockHit(wasOre ? 0.85f : 0.4f);
-                        if (smoothCam != null) smoothCam.TriggerSlashImpact(dir, 0.08f);
-                    }
 
                     // High-tier Pickaxe AoE splash OR Seismic 4th-hit Blast!
                     float aoeRadius = isSeismicFinisher ? (prog != null ? prog.SeismicRadius : 2.1f) : splashRad;
@@ -457,7 +570,6 @@ namespace MagicGame.Mining
                 else if (res == MineWorldGrid.MineHitResult.TierTooLow)
                 {
                     AnimeAudioManager.PlayShieldClang();
-                    if (smoothCam != null) smoothCam.TriggerSlashImpact(-dir, 0.14f);
                 }
             }
             else if (isSeismicFinisher && !hitAnything)
@@ -500,7 +612,6 @@ namespace MagicGame.Mining
 
                 bool shattered = geode.ApplyPickaxeDamage(damage, cols[i].ClosestPoint(origin));
                 if (!shattered) AnimeAudioManager.PlayRockHit(1.0f);
-                if (smoothCam != null) smoothCam.TriggerSlashImpact(dir, shattered ? 0.45f : 0.16f);
                 hit = true;
             }
             return hit;
@@ -510,7 +621,6 @@ namespace MagicGame.Mining
         {
             AnimeVFXLibrary.SpawnImpactFlare(pos + Vector3.back * 0.4f, new Color(5.5f, 3.8f, 1.0f, 1f), accent * 3.2f, radius * 1.35f, 0.28f, withDistortionRing: true);
             AnimeVFXLibrary.SpawnFlashLight(pos + Vector3.back * 0.6f, accent, 10f, radius * 4f, 0.22f);
-            if (smoothCam != null) smoothCam.TriggerSlashImpact(dir, 0.34f);
 
             // If near the sunny surface, shake meadow grass, trees, AND ripple the sky clouds!
             if (pos.y > -5f)

@@ -101,6 +101,8 @@ public static class ZombieEnemyBuilder
 
         AnimatorController ctrl = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
         ctrl.AddParameter("MoveSpeed", AnimatorControllerParameterType.Float);
+        ctrl.AddParameter("IsMoving", AnimatorControllerParameterType.Bool);
+        ctrl.AddParameter("LocoSpeedMult", AnimatorControllerParameterType.Float);
         ctrl.AddParameter("IdleIndex", AnimatorControllerParameterType.Int);
         ctrl.AddParameter("AttackTrigger", AnimatorControllerParameterType.Trigger);
         ctrl.AddParameter("AttackIndex", AnimatorControllerParameterType.Int);
@@ -143,14 +145,16 @@ public static class ZombieEnemyBuilder
         AnimationClip fallbackIdle = idles.FirstOrDefault(c => c != null) ?? clipWalk;
         AnimatorStateMachine sm = ctrl.layers[0].stateMachine;
 
-        // Build Walk/Run locomotion BlendTree
+        // Build foot-synced Walk/Run locomotion BlendTree
         BlendTree locoTree;
         AnimatorState locoState = ctrl.CreateBlendTreeInController("Locomotion", out locoTree, 0);
         locoState.motion = locoTree;
+        locoState.speedParameterActive = true;
+        locoState.speedParameter = "LocoSpeedMult";
         locoTree.blendParameter = "MoveSpeed";
         locoTree.blendType = BlendTreeType.Simple1D;
-        if (clipWalk != null) locoTree.AddChild(clipWalk, 1.5f);
-        if (clipRun != null) locoTree.AddChild(clipRun, 4.8f);
+        if (clipWalk != null) locoTree.AddChild(clipWalk, 1.4f);
+        if (clipRun != null) locoTree.AddChild(clipRun, 3.5f);
 
         // Build 5 randomized Idle states
         AnimatorState[] idleStates = new AnimatorState[5];
@@ -161,17 +165,17 @@ public static class ZombieEnemyBuilder
             idleStates[i] = st;
             if (i == 0) sm.defaultState = st;
 
-            // Idle -> Locomotion when moving
+            // Idle -> Locomotion ONLY when actually moving!
             var toMove = st.AddTransition(locoState);
             toMove.hasExitTime = false;
-            toMove.duration = 0.14f;
-            toMove.AddCondition(AnimatorConditionMode.Greater, 0.35f, "MoveSpeed");
+            toMove.duration = 0.12f;
+            toMove.AddCondition(AnimatorConditionMode.If, 0f, "IsMoving");
 
-            // Locomotion -> Idle i when stopped & matching IdleIndex
+            // Locomotion -> Idle i immediately when feet stop!
             var fromMove = locoState.AddTransition(st);
             fromMove.hasExitTime = false;
-            fromMove.duration = 0.16f;
-            fromMove.AddCondition(AnimatorConditionMode.Less, 0.35f, "MoveSpeed");
+            fromMove.duration = 0.12f;
+            fromMove.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsMoving");
             fromMove.AddCondition(AnimatorConditionMode.Equals, i, "IdleIndex");
         }
 
@@ -196,19 +200,26 @@ public static class ZombieEnemyBuilder
             anyWake.duration = 0.08f;
             anyWake.AddCondition(AnimatorConditionMode.If, 0f, "WakeTrigger");
 
-            var wakeDone = wakeSt.AddTransition(locoState);
-            wakeDone.hasExitTime = true;
-            wakeDone.exitTime = 0.72f;
-            wakeDone.duration = 0.12f;
+            var wakeToIdle = wakeSt.AddTransition(idleStates[0]);
+            wakeToIdle.hasExitTime = true;
+            wakeToIdle.exitTime = 0.78f;
+            wakeToIdle.duration = 0.12f;
+            wakeToIdle.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsMoving");
+
+            var wakeToMove = wakeSt.AddTransition(locoState);
+            wakeToMove.hasExitTime = true;
+            wakeToMove.exitTime = 0.78f;
+            wakeToMove.duration = 0.12f;
+            wakeToMove.AddCondition(AnimatorConditionMode.If, 0f, "IsMoving");
         }
 
-        // 4 Randomized Attack states
+        // 4 Randomized Attack states (exit cleanly to Idle when planted, or Locomotion when chasing!)
         AnimationClip fallbackAtk = attacks.FirstOrDefault(c => c != null);
         for (int i = 0; i < 4; i++)
         {
             AnimatorState atk = sm.AddState($"Attack {i}", new Vector3(560f, -60f + i * 65f, 0f));
             atk.motion = attacks[i] ?? fallbackAtk;
-            atk.speed = 1.55f;
+            atk.speed = 1.45f;
 
             var anyAtk = sm.AddAnyStateTransition(atk);
             anyAtk.hasExitTime = false;
@@ -216,10 +227,17 @@ public static class ZombieEnemyBuilder
             anyAtk.AddCondition(AnimatorConditionMode.If, 0f, "AttackTrigger");
             anyAtk.AddCondition(AnimatorConditionMode.Equals, i, "AttackIndex");
 
-            var done = atk.AddTransition(locoState);
-            done.hasExitTime = true;
-            done.exitTime = 0.80f;
-            done.duration = 0.12f;
+            var doneIdle = atk.AddTransition(idleStates[0]);
+            doneIdle.hasExitTime = true;
+            doneIdle.exitTime = 0.85f;
+            doneIdle.duration = 0.12f;
+            doneIdle.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsMoving");
+
+            var doneMove = atk.AddTransition(locoState);
+            doneMove.hasExitTime = true;
+            doneMove.exitTime = 0.85f;
+            doneMove.duration = 0.12f;
+            doneMove.AddCondition(AnimatorConditionMode.If, 0f, "IsMoving");
         }
 
         // 2 Randomized Hit-Reaction states
@@ -393,7 +411,7 @@ public static class ZombieEnemyBuilder
         rb.mass = archetype == EnemyArchetype.ShieldedHeavy ? 3.0f : 1.4f;
         rb.constraints = RigidbodyConstraints.FreezePositionZ | RigidbodyConstraints.FreezeRotation;
         rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-        rb.useGravity = archetype != EnemyArchetype.Caster;
+        rb.useGravity = true;
 
         Sliceable sliceable = root.AddComponent<Sliceable>();
         sliceable.isEnemy = true;

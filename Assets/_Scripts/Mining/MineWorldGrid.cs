@@ -741,11 +741,12 @@ namespace MagicGame.Mining
                 blockHp[x, y] = 0f;
                 MarkChunkAndNeighborsDirty(x, y);
 
-                Color burstCol = isOre ? def.oreGlowColor : def.topColor;
-                AnimeBloodFX.SpawnCrystalShardBurst(center, hitDir.sqrMagnitude > 0.01f ? hitDir : Vector3.up, burstCol, def.sideColor, isOre ? 1.15f : 0.72f);
+                // Explosive physical 3D rock/earth rubble chunks + cozy dust cloud!
+                BlockDebrisFX.SpawnBlockShatter(center, hitDir, def.topColor, def.sideColor, isOre);
 
                 if (isOre && def.dropOre != OreType.None)
                 {
+                    AnimeBloodFX.SpawnCrystalShardBurst(center, hitDir.sqrMagnitude > 0.01f ? hitDir : Vector3.up, def.oreGlowColor, Color.white, 1.15f);
                     float fortuneChance = MiningProgressionManager.Instance != null ? MiningProgressionManager.Instance.ExtraOreChance : 0f;
                     int dropCount = Random.Range(def.minDrops, def.maxDrops + 1);
                     if (Random.value < fortuneChance) dropCount++;
@@ -774,8 +775,9 @@ namespace MagicGame.Mining
             {
                 // Mark chunk dirty so damaged block visually darkens/cracks!
                 MarkChunkDirty(x, y);
-                Color chipCol = isOre ? def.oreGlowColor : def.sideColor;
-                AnimeBloodFX.SpawnCrystalShardBurst(center, -hitDir, chipCol, Color.white * 0.8f, 0.42f);
+                BlockDebrisFX.SpawnBlockChip(center, hitDir, def.sideColor, def.topColor);
+                if (isOre)
+                    AnimeBloodFX.SpawnCrystalShardBurst(center, -hitDir, def.oreGlowColor, Color.white * 0.9f, 0.55f);
                 return MineHitResult.Damaged;
             }
         }
@@ -966,34 +968,32 @@ namespace MagicGame.Mining
                     Color topCol = def.topColor * shade * damageDarken;
                     Color edgeCol = def.sideColor * 0.84f * shade * damageDarken;
 
-                    // Front face with subtle chunky tile bevel framing so every block reads crisp & tactile!
-                    float inset = blockSize * 0.455f;
-                    Color bevelCol = frontCol * 0.80f;
-                    // Outer dark mortar rim
-                    AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0,
-                        new Vector3(center.x - half, center.y - half, zFront + 0.01f),
-                        new Vector3(center.x - half, center.y + half, zFront + 0.01f),
-                        new Vector3(center.x + half, center.y + half, zFront + 0.01f),
-                        new Vector3(center.x + half, center.y - half, zFront + 0.01f),
-                        Vector3.back, bevelCol);
-                    // Inner raised tactile tile face
-                    AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0,
-                        new Vector3(center.x - inset, center.y - inset, zFront),
-                        new Vector3(center.x - inset, center.y + inset, zFront),
-                        new Vector3(center.x + inset, center.y + inset, zFront),
-                        new Vector3(center.x + inset, center.y - inset, zFront),
-                        Vector3.back, frontCol);
+                    // Sculpted 3D faceted low-poly rock/earth relief (organic angled bevels & real normals so blocks look handcrafted, not flat tiles!)
+                    EmitSculptedBlockFront(center, half, zFront, frontCol, topCol, x, y, type, shade);
 
-                    // Lush green turf overhang lip on the very top row of the surface cross-section!
+                    // Natural hanging green turf overhang lip on top row of the surface cross-section!
                     if (y == 0)
                     {
                         Color turfCol = new Color(0.28f, 0.68f, 0.18f) * shade;
+                        float drip = 0.24f + jitter * 0.22f;
                         AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0,
-                            new Vector3(center.x - half, center.y + half - 0.30f, zFront - 0.025f),
-                            new Vector3(center.x - half, center.y + half + 0.02f, zFront - 0.025f),
-                            new Vector3(center.x + half, center.y + half + 0.02f, zFront - 0.025f),
-                            new Vector3(center.x + half, center.y + half - 0.30f, zFront - 0.025f),
+                            new Vector3(center.x - half, center.y + half - drip, zFront - 0.14f),
+                            new Vector3(center.x - half, center.y + half + 0.02f, zFront - 0.14f),
+                            new Vector3(center.x + half, center.y + half + 0.02f, zFront - 0.14f),
+                            new Vector3(center.x + half, center.y + half - drip * 0.82f, zFront - 0.14f),
                             Vector3.back, turfCol);
+                    }
+                    // Cozy mossy lip on exposed underground MossRock ceilings/floors!
+                    else if (type == MineBlockType.MossRock && !IsSolid(x, y - 1))
+                    {
+                        Color mossCol = new Color(0.24f, 0.64f, 0.32f) * shade;
+                        float drip = 0.18f + jitter * 0.18f;
+                        AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0,
+                            new Vector3(center.x - half, center.y + half - drip, zFront - 0.13f),
+                            new Vector3(center.x - half, center.y + half + 0.01f, zFront - 0.13f),
+                            new Vector3(center.x + half, center.y + half + 0.01f, zFront - 0.13f),
+                            new Vector3(center.x + half, center.y + half - drip * 0.75f, zFront - 0.13f),
+                            Vector3.back, mossCol);
                     }
 
                     // Top face (exposed if above is empty or top row)
@@ -1067,18 +1067,18 @@ namespace MagicGame.Mining
                     // Crisp visual fracture cracks on damaged blocks (SteamWorld Dig 2 tactile feedback!)
                     if (hpFrac < 0.96f)
                     {
-                        EmitBlockCracks(center, zFront - 0.018f, 1f - hpFrac);
+                        EmitBlockCracks(center, zFront - 0.17f, 1f - hpFrac);
                     }
 
                     // Glowing protruding crystal nuggets on Ore blocks (Submesh 1!)
                     if (MiningCatalog.IsOreBlock(type))
                     {
-                        EmitOreNuggets(center, zFront, def.oreGlowColor, x, y);
+                        EmitOreNuggets(center, zFront - 0.13f, def.oreGlowColor, x, y);
                     }
                     else if (type == MineBlockType.VaultBrick)
                     {
                         // Subtle golden rune trim bar on Ancient Vault stones
-                        EmitRuneStrip(center, zFront, new Color(0.95f, 0.78f, 0.30f));
+                        EmitRuneStrip(center, zFront - 0.13f, new Color(0.95f, 0.78f, 0.30f));
                     }
                 }
             }
@@ -1132,6 +1132,73 @@ namespace MagicGame.Mining
                 AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris1, tip, right, bot, Vector3.back, glowCol);
                 AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris1, tip, bot, left, Vector3.back, glowCol * 0.82f);
                 AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris1, tip, left, top, Vector3.back, bright);
+            }
+        }
+
+        private void EmitSculptedBlockFront(Vector3 center, float half, float zBase, Color frontCol, Color topCol, int gx, int gy, MineBlockType type, float shade)
+        {
+            // Deterministic organic variation per cell so rock walls feel genuinely sculpted & handcrafted (zero sterile flat grid!)
+            int h = (gx * 73856093) ^ (gy * 19349663) ^ 0x5f3759df;
+            float jx = (((h) & 15) / 15f - 0.5f) * 0.14f;
+            float jy = (((h >> 4) & 15) / 15f - 0.5f) * 0.14f;
+            float relief = (type == MineBlockType.Dirt || type == MineBlockType.Topsoil)
+                ? 0.085f + (((h >> 8) & 7) / 7f) * 0.055f
+                : 0.115f + (((h >> 8) & 7) / 7f) * 0.085f;
+            float zPeak = zBase - relief;
+
+            // Outer seamless cell boundary at zBase
+            Vector3 oBL = new Vector3(center.x - half, center.y - half, zBase);
+            Vector3 oTL = new Vector3(center.x - half, center.y + half, zBase);
+            Vector3 oTR = new Vector3(center.x + half, center.y + half, zBase);
+            Vector3 oBR = new Vector3(center.x + half, center.y - half, zBase);
+
+            // Inner organic sculpted stone/clod plateau protruding outward at zPeak
+            float ins = half * (type == MineBlockType.VaultBrick ? 0.80f : 0.70f);
+            float c0 = (((h >> 11) & 7) / 7f - 0.5f) * 0.10f;
+            float c1 = (((h >> 14) & 7) / 7f - 0.5f) * 0.10f;
+            Vector3 iBL = new Vector3(center.x - ins + jx - c0, center.y - ins + jy + c1, zPeak);
+            Vector3 iTL = new Vector3(center.x - ins + jx + c1, center.y + ins + jy - c0, zPeak);
+            Vector3 iTR = new Vector3(center.x + ins + jx - c1, center.y + ins + jy + c0, zPeak);
+            Vector3 iBR = new Vector3(center.x + ins + jx + c0, center.y - ins + jy - c1, zPeak);
+
+            // Subtle faceted center split so even the inner rock face catches light across 2 low-poly planes!
+            Vector3 faceNormA = Vector3.Normalize(Vector3.Cross(iTL - iBL, iTR - iBL));
+            Vector3 faceNormB = Vector3.Normalize(Vector3.Cross(iTR - iBL, iBR - iBL));
+            Color plateauA = frontCol * 1.04f;
+            Color plateauB = frontCol * 0.96f;
+            AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris0, iBL, iTL, iTR, faceNormA, plateauA);
+            AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris0, iBL, iTR, iBR, faceNormB, plateauB);
+
+            // 4 angled 3D beveled stone slopes catching directional warm light & cozy shadows!
+            Color topBevelCol = Color.Lerp(frontCol, topCol, 0.55f) * 1.12f;
+            Color botBevelCol = frontCol * 0.72f;
+            Color leftBevelCol = frontCol * 0.90f;
+            Color rightBevelCol = frontCol * 0.80f;
+
+            AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0, iTL, oTL, oTR, iTR, new Vector3(0f, 0.55f, -0.83f), topBevelCol);
+            AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0, oBL, iBL, iBR, oBR, new Vector3(0f, -0.55f, -0.83f), botBevelCol);
+            AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0, oBL, oTL, iTL, iBL, new Vector3(-0.55f, 0f, -0.83f), leftBevelCol);
+            AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0, iBR, iTR, oTR, oBR, new Vector3(0.55f, 0f, -0.83f), rightBevelCol);
+
+            // Organic embedded cobblestone pebble bump on ~45% of natural rock/soil blocks!
+            if (((h >> 17) & 3) == 0 && type != MineBlockType.VaultBrick && type != MineBlockType.Bedrock)
+            {
+                float px = (((h >> 19) & 7) / 7f - 0.5f) * (half * 0.9f);
+                float py = (((h >> 22) & 7) / 7f - 0.5f) * (half * 0.9f);
+                float pr = 0.14f + (((h >> 25) & 3) / 3f) * 0.10f;
+                Vector3 pc = new Vector3(center.x + px, center.y + py, zPeak - 0.01f);
+                Vector3 pTip = new Vector3(pc.x, pc.y, zPeak - 0.09f);
+                Color pebCol = Color.Lerp(frontCol, new Color(0.52f, 0.48f, 0.44f), 0.45f) * shade;
+
+                Vector3 pT = pc + new Vector3(0f, pr, 0f);
+                Vector3 pR = pc + new Vector3(pr * 1.15f, 0f, 0f);
+                Vector3 pB = pc + new Vector3(0f, -pr * 0.85f, 0f);
+                Vector3 pL = pc + new Vector3(-pr * 1.1f, 0f, 0f);
+
+                AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris0, pTip, pT, pR, new Vector3(0.35f, 0.45f, -0.82f), pebCol * 1.15f);
+                AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris0, pTip, pR, pB, new Vector3(0.4f, -0.4f, -0.82f), pebCol * 0.85f);
+                AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris0, pTip, pB, pL, new Vector3(-0.4f, -0.4f, -0.82f), pebCol * 0.78f);
+                AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris0, pTip, pL, pT, new Vector3(-0.35f, 0.45f, -0.82f), pebCol * 1.05f);
             }
         }
 

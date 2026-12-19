@@ -125,8 +125,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyBaseAI
   archetype: 2
-  patrolSpeed: 2.6
-  chaseSpeed: 6
+  patrolSpeed: 1.45
+  chaseSpeed: 3.65
   patrolRange: 2.4
   detectionRange: 9.2
   verticalDetectionLimit: 5.5
@@ -134,12 +134,12 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 128
   maxHealth: 5
-  attackRange: 3.8
-  attackCooldown: 1.35
-  windupDuration: 0.38
-  lungeSpeed: 16.5
-  projectileSpeed: 13.5
-  hoverBaseHeight: 2.6
+  attackRange: 2.05
+  attackCooldown: 1.45
+  windupDuration: 0.32
+  lungeSpeed: 0
+  projectileSpeed: 12
+  hoverBaseHeight: 0
   hasShield: 1
   shieldDomeObject: {fileID: 7446424671704462796}
   shieldBreakStunDuration: 3.6

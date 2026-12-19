@@ -81,7 +81,7 @@ Rigidbody:
     m_Bits: 0
   m_ImplicitCom: 1
   m_ImplicitTensor: 1
-  m_UseGravity: 0
+  m_UseGravity: 1
   m_IsKinematic: 0
   m_Interpolate: 0
   m_Constraints: 120
@@ -124,8 +124,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyBaseAI
   archetype: 1
-  patrolSpeed: 2.6
-  chaseSpeed: 6
+  patrolSpeed: 1.45
+  chaseSpeed: 3.65
   patrolRange: 2.4
   detectionRange: 9.2
   verticalDetectionLimit: 5.5
@@ -133,12 +133,12 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 128
   maxHealth: 3
-  attackRange: 3.8
-  attackCooldown: 1.35
-  windupDuration: 0.38
-  lungeSpeed: 16.5
-  projectileSpeed: 13.5
-  hoverBaseHeight: 2.6
+  attackRange: 2.05
+  attackCooldown: 1.45
+  windupDuration: 0.32
+  lungeSpeed: 0
+  projectileSpeed: 12
+  hoverBaseHeight: 0
   hasShield: 0
   shieldDomeObject: {fileID: 0}
   shieldBreakStunDuration: 3.6

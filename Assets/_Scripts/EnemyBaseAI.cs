@@ -22,21 +22,21 @@ public class EnemyBaseAI : MonoBehaviour
     public EnemyArchetype archetype = EnemyArchetype.Striker;
 
     [Header("Movement & Patrol")]
-    public float patrolSpeed = 2.6f;
-    public float chaseSpeed = 6.0f;
-    public float patrolRange = 5.5f;
-    public float detectionRange = 17f;
-    public float verticalDetectionLimit = 8.5f;
+    public float patrolSpeed = 1.45f;
+    public float chaseSpeed = 3.65f;
+    public float patrolRange = 3.5f;
+    public float detectionRange = 11f;
+    public float verticalDetectionLimit = 5.5f;
     public LayerMask groundMask = 1 << 7; // Ground layer
 
     [Header("Combat Tuning")]
     public int maxHealth = 3;
-    public float attackRange = 3.8f;
-    public float attackCooldown = 1.35f;
-    public float windupDuration = 0.38f;
-    public float lungeSpeed = 16.5f;
-    public float projectileSpeed = 13.5f;
-    public float hoverBaseHeight = 2.6f;
+    public float attackRange = 2.05f;
+    public float attackCooldown = 1.45f;
+    public float windupDuration = 0.32f;
+    public float lungeSpeed = 0f;
+    public float projectileSpeed = 12.0f;
+    public float hoverBaseHeight = 0f;
 
     [Header("Shielded Heavy Settings")]
     public bool hasShield = false;
@@ -101,12 +101,21 @@ public class EnemyBaseAI : MonoBehaviour
         {
             rb.constraints = RigidbodyConstraints.FreezePositionZ | RigidbodyConstraints.FreezeRotation;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            if (archetype == EnemyArchetype.Caster)
-                rb.useGravity = false;
+            // All Mixamo Zombie Vault Guardians walk/stalk solidly on cavern floors (zero awkward floating!)
+            rb.useGravity = true;
         }
 
         if (archetype == EnemyArchetype.ShieldedHeavy)
+        {
             hasShield = true;
+            chaseSpeed = 2.65f;
+            attackRange = 2.35f;
+        }
+        else if (archetype == EnemyArchetype.Caster)
+        {
+            chaseSpeed = 2.85f;
+            attackRange = 8.5f;
+        }
 
         // Archetype default HP for fun 2-3 hit sword combos (Cleave remains 1-slice instant kill!)
         if (archetype == EnemyArchetype.Caster) maxHealth = 2;
@@ -260,10 +269,17 @@ public class EnemyBaseAI : MonoBehaviour
     {
         if (enemyAnimator == null) return;
 
-        float speed = rb != null ? Mathf.Abs(rb.linearVelocity.x) : 0f;
-        enemyAnimator.SetFloat("MoveSpeed", speed, 0.08f, dt);
+        bool lockedInAction = state == AIState.Windup || state == AIState.Attacking || state == AIState.Recover || state == AIState.Stunned;
+        float absVx = (rb != null && !lockedInAction) ? Mathf.Abs(rb.linearVelocity.x) : 0f;
+        bool moving = absVx > 0.22f;
 
-        if (speed < 0.25f && state == AIState.Patrol)
+        enemyAnimator.SetBool("IsMoving", moving);
+        enemyAnimator.SetFloat("MoveSpeed", absVx, 0.08f, dt);
+        // Sync stride playback speed directly to horizontal ground velocity so feet never skate!
+        float strideMult = moving ? Mathf.Clamp(absVx / 2.15f, 0.72f, 1.48f) : 1.0f;
+        enemyAnimator.SetFloat("LocoSpeedMult", strideMult);
+
+        if (!moving && state == AIState.Patrol)
         {
             idleSwitchTimer -= dt;
             if (idleSwitchTimer <= 0f)
@@ -344,44 +360,34 @@ public class EnemyBaseAI : MonoBehaviour
 
     private void UpdateProceduralBodyJuice(float dt)
     {
-        Vector3 targetScale = baseLocalScale;
-
-        if (state == AIState.Windup)
+        if (telegraphObj != null)
         {
-            // Dramatic anime anticipation crouch/swell
-            float pulse = Mathf.Sin(Time.time * 28f) * 0.04f;
-            targetScale = new Vector3(
-                baseLocalScale.x * (1.1f + pulse),
-                baseLocalScale.y * (0.86f - pulse),
-                baseLocalScale.z * (1.1f + pulse)
-            );
-            if (telegraphObj != null)
+            if (state == AIState.Windup)
             {
                 telegraphObj.SetActive(true);
-                float glintScale = Mathf.Lerp(1.5f, 0.45f, Mathf.Clamp01(stateTimer / Mathf.Max(0.05f, windupDuration)));
+                float glintScale = Mathf.Lerp(1.35f, 0.42f, Mathf.Clamp01(stateTimer / Mathf.Max(0.05f, windupDuration)));
                 telegraphObj.transform.localScale = Vector3.one * glintScale;
-                telegraphObj.transform.rotation = Quaternion.Euler(0f, 0f, Time.time * 260f);
+                telegraphObj.transform.rotation = Quaternion.Euler(0f, 0f, Time.time * 240f);
+            }
+            else
+            {
+                telegraphObj.SetActive(false);
             }
         }
-        else if (state == AIState.Attacking && archetype == EnemyArchetype.Striker)
+
+        // For rigged Mixamo humanoid zombies, keep scale clean (no gelatinous squashing!)
+        if (enemyAnimator != null)
         {
-            // Horizontal speed-stretch during dash-lunge
-            targetScale = new Vector3(baseLocalScale.x * 0.88f, baseLocalScale.y * 0.92f, baseLocalScale.z * 1.18f);
-            if (telegraphObj != null) telegraphObj.SetActive(false);
+            transform.localScale = Vector3.Lerp(transform.localScale, baseLocalScale, dt * 14f);
+            return;
         }
-        else if (state == AIState.Stunned)
+
+        Vector3 targetScale = baseLocalScale;
+        if (state == AIState.Stunned)
         {
             float wobble = Mathf.Sin(Time.time * 32f) * 0.08f;
             targetScale = new Vector3(baseLocalScale.x * (1f + wobble), baseLocalScale.y * 0.88f, baseLocalScale.z * (1f - wobble));
-            if (telegraphObj != null) telegraphObj.SetActive(false);
         }
-        else
-        {
-            float bob = Mathf.Sin(Time.time * 4.5f + hoverSeed) * 0.03f;
-            targetScale = new Vector3(baseLocalScale.x * (1f - bob * 0.5f), baseLocalScale.y * (1f + bob), baseLocalScale.z * (1f - bob * 0.5f));
-            if (telegraphObj != null) telegraphObj.SetActive(false);
-        }
-
         transform.localScale = Vector3.Lerp(transform.localScale, targetScale, dt * 16f);
     }
 
@@ -398,7 +404,16 @@ public class EnemyBaseAI : MonoBehaviour
 
         signedX = delta.x;
         horizDist = Mathf.Abs(delta.x);
-        return horizDist <= detectionRange;
+        if (horizDist > detectionRange)
+            return false;
+
+        // Require clear line-of-sight so Vault Zombies stay dormant behind solid rock walls until breached!
+        Vector3 eyeOrigin = transform.position + Vector3.up * 1.15f;
+        Vector3 playerChest = playerTransform.position + Vector3.up * 1.0f;
+        if (Physics.Linecast(eyeOrigin, playerChest, groundMask, QueryTriggerInteraction.Ignore))
+            return false;
+
+        return true;
     }
 
     private void TickPatrol()
@@ -407,16 +422,6 @@ public class EnemyBaseAI : MonoBehaviour
         {
             facingDir = signedX >= 0f ? 1f : -1f;
             state = AIState.Chase;
-            return;
-        }
-
-        if (archetype == EnemyArchetype.Caster)
-        {
-            float targetX = homePosition.x + Mathf.Sin(Time.time * 0.7f + hoverSeed) * (patrolRange * 0.65f);
-            float targetY = homePosition.y + Mathf.Sin(Time.time * 2.1f + hoverSeed) * 0.45f;
-            facingDir = targetX >= transform.position.x ? 1f : -1f;
-            Vector3 desiredVel = new Vector3((targetX - transform.position.x) * 1.8f, (targetY - transform.position.y) * 3.0f, 0f);
-            rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, desiredVel, Time.fixedDeltaTime * 5f);
             return;
         }
 
@@ -434,27 +439,28 @@ public class EnemyBaseAI : MonoBehaviour
         if (!CanSeePlayer(out float horizDist, out float signedX))
         {
             state = AIState.Patrol;
+            rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
             return;
         }
 
-        facingDir = signedX >= 0f ? 1f : -1f;
+        // Only turn toward player while actively chasing (never mid-attack!)
+        if (Mathf.Abs(signedX) > 0.35f)
+            facingDir = signedX >= 0f ? 1f : -1f;
 
         if (archetype == EnemyArchetype.Caster)
         {
-            float idealMin = 7.5f;
-            float idealMax = 13.5f;
-            float vx = 0f;
-            if (horizDist < idealMin) vx = -facingDir * (chaseSpeed * 0.75f);
-            else if (horizDist > idealMax) vx = facingDir * (chaseSpeed * 0.85f);
-
-            float desiredY = playerTransform.position.y + hoverBaseHeight + Mathf.Sin(Time.time * 2.6f + hoverSeed) * 0.45f;
-            desiredY = Mathf.Clamp(desiredY, homePosition.y - 1.5f, homePosition.y + 4.5f);
-            float vy = (desiredY - transform.position.y) * 2.8f;
-
-            rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, new Vector3(vx, vy, 0f), Time.fixedDeltaTime * 5f);
-
-            if (attackCooldownTimer <= 0f && horizDist <= 15.5f)
+            if (horizDist <= attackRange && attackCooldownTimer <= 0f)
+            {
                 EnterWindup();
+                return;
+            }
+            float desiredVx = 0f;
+            if (horizDist > attackRange * 0.85f && !IsWallAhead(facingDir) && HasGroundAhead(facingDir))
+                desiredVx = facingDir * chaseSpeed;
+            else if (horizDist < 3.5f && !IsWallAhead(-facingDir) && HasGroundAhead(-facingDir))
+                desiredVx = -facingDir * (patrolSpeed * 1.1f);
+
+            rb.linearVelocity = new Vector3(desiredVx, rb.linearVelocity.y, 0f);
             return;
         }
 
@@ -466,7 +472,7 @@ public class EnemyBaseAI : MonoBehaviour
         }
 
         bool blocked = IsWallAhead(facingDir) || !HasGroundAhead(facingDir);
-        float moveVx = blocked ? 0f : facingDir * chaseSpeed;
+        float moveVx = (blocked || horizDist <= attackRange * 0.85f) ? 0f : facingDir * chaseSpeed;
         rb.linearVelocity = new Vector3(moveVx, rb.linearVelocity.y, 0f);
     }
 
@@ -475,22 +481,15 @@ public class EnemyBaseAI : MonoBehaviour
         state = AIState.Windup;
         stateTimer = windupDuration;
         hitPlayerThisAttack = false;
-
-        if (archetype != EnemyArchetype.Caster)
-            rb.linearVelocity = new Vector3(rb.linearVelocity.x * 0.15f, rb.linearVelocity.y, 0f);
-        else
-            rb.linearVelocity *= 0.25f;
-
+        // Plant feet firmly — zombie NEVER magically glides or tracks while winding up or attacking!
+        rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
         AnimeAudioManager.PlayEnemyTelegraph();
     }
 
     private void TickWindup(float dt)
     {
         stateTimer -= dt;
-        if (archetype == EnemyArchetype.Caster)
-            rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, Vector3.zero, dt * 8f);
-        else
-            rb.linearVelocity = new Vector3(rb.linearVelocity.x * 0.85f, rb.linearVelocity.y, 0f);
+        rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
 
         if (stateTimer <= 0f)
         {
@@ -501,26 +500,26 @@ public class EnemyBaseAI : MonoBehaviour
     private void BeginAttackExecution()
     {
         state = AIState.Attacking;
+        rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
         TriggerRandomZombieAttackAnim();
 
         if (archetype == EnemyArchetype.Striker)
         {
-            stateTimer = 0.26f;
-            rb.linearVelocity = new Vector3(facingDir * lungeSpeed, Mathf.Max(rb.linearVelocity.y, 1.4f), 0f);
-            AnimeVFXLibrary.SpawnFlashLight(GetAimTargetPosition() + Vector3.back * 0.5f, new Color(1f, 0.2f, 0.15f), 6.5f, 6f, 0.18f);
+            // Planted, fair melee swipe (0.62s total; active strike window 0.22..0.44s in front of locked facingDir!)
+            stateTimer = 0.62f;
         }
         else if (archetype == EnemyArchetype.Caster)
         {
             FireArcaneBolt();
             state = AIState.Recover;
-            stateTimer = 0.45f;
+            stateTimer = 0.55f;
             attackCooldownTimer = attackCooldown;
         }
         else if (archetype == EnemyArchetype.ShieldedHeavy)
         {
             PerformHeavyGroundSmash();
             state = AIState.Recover;
-            stateTimer = 0.65f;
+            stateTimer = 0.72f;
             attackCooldownTimer = attackCooldown;
         }
     }
@@ -528,39 +527,38 @@ public class EnemyBaseAI : MonoBehaviour
     private void TickAttacking(float dt)
     {
         stateTimer -= dt;
+        // Strictly lock horizontal feet during the swipe — zero ice-skating or magic following!
+        rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
 
         if (archetype == EnemyArchetype.Striker)
         {
-            // Check strike hitbox against player during dash-lunge
-            if (!hitPlayerThisAttack && playerTransform != null && playerHealth != null)
+            float elapsed = 0.62f - stateTimer;
+            // Only deal damage during the crisp mid-swing strike window directly IN FRONT of the zombie!
+            if (!hitPlayerThisAttack && elapsed >= 0.16f && elapsed <= 0.38f && playerTransform != null && playerHealth != null)
             {
                 Vector3 delta = playerTransform.position - transform.position;
-                if (Mathf.Abs(delta.x) < 1.55f && Mathf.Abs(delta.y) < 1.75f)
+                float forwardDist = delta.x * facingDir;
+                if (forwardDist >= -0.25f && forwardDist <= 2.15f && Mathf.Abs(delta.y) < 1.65f)
                 {
                     hitPlayerThisAttack = true;
-                    playerHealth.TakeDamage(1, new Vector3(facingDir, 0.25f, 0f));
+                    playerHealth.TakeDamage(1, new Vector3(facingDir, 0.28f, 0f));
                 }
             }
-
-            // Stop at ledges during lunge so Strikers don't suicide off platforms
-            if (!HasGroundAhead(facingDir) && rb.linearVelocity.y <= 0.5f)
-                rb.linearVelocity = new Vector3(rb.linearVelocity.x * 0.35f, rb.linearVelocity.y, 0f);
         }
 
         if (stateTimer <= 0f)
         {
             state = AIState.Recover;
-            stateTimer = 0.58f;
+            stateTimer = 0.55f;
             attackCooldownTimer = attackCooldown;
-            rb.linearVelocity = new Vector3(rb.linearVelocity.x * 0.25f, rb.linearVelocity.y, 0f);
+            rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
         }
     }
 
     private void TickRecover(float dt)
     {
         stateTimer -= dt;
-        if (archetype != EnemyArchetype.Caster)
-            rb.linearVelocity = new Vector3(rb.linearVelocity.x * 0.85f, rb.linearVelocity.y, 0f);
+        rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
 
         if (stateTimer <= 0f)
             state = AIState.Chase;
