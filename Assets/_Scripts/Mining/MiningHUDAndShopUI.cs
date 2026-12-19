@@ -427,7 +427,7 @@ namespace MagicGame.Mining
                 if (playerController.SuperJumpCharge > 0.05f)
                 {
                     DrawBottomGauge(playerController.SuperJumpCharge,
-                        playerController.SuperJumpCharge >= 0.99f ? "SUPER JUMP MAX! [SPACE]" : "CHARGING SUPER JUMP...",
+                        playerController.SuperJumpCharge >= 0.99f ? "SUPER JUMP MAX! RELEASE [SPACE]" : "HOLD [SPACE] TO CHARGE SUPER JUMP...",
                         new Color(0.32f, 0.88f, 1f), new Color(1f, 0.88f, 0.28f));
                 }
                 else if (playerController.IsFlying || playerController.FlightManaNormalized < 0.99f)

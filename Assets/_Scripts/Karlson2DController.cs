@@ -37,9 +37,10 @@ public class Karlson2DController : MonoBehaviour
     public float slamShockwaveRadius = 6.0f;
     public float slamShockwaveImpulse = 16f;
 
-    [Header("Super Charge Jump (Hold S/C on Ground + Space)")]
-    public float superJumpChargeTime = 0.60f;
-    public float superJumpMinCharge = 0.22f;
+    [Header("Super Charge Jump (Hold Space on Ground -> Release!)")]
+    public float superJumpHoldThreshold = 0.15f;
+    public float superJumpChargeTime = 0.58f;
+    public float superJumpMinCharge = 0.12f;
     public float superJumpMinForce = 21.5f;
     public float superJumpMaxForce = 31.5f;
     public float superJumpHorizontalAssist = 4.5f;
@@ -112,6 +113,9 @@ public class Karlson2DController : MonoBehaviour
     private bool isChargingSuperJump;
     private float superJumpCharge;
     private bool isSuperJumping;
+    private bool isHoldingSpaceOnGround;
+    private float spaceHoldElapsed;
+    private float pendingReleaseSuperCharge;
     private bool isFlying;
     private bool isFlightToggled;
     private float flightMana;
@@ -230,18 +234,69 @@ public class Karlson2DController : MonoBehaviour
         float down = (kb.sKey.isPressed || kb.downArrowKey.isPressed) ? 1f : 0f;
         verticalInput = up - down;
 
-        bool jumpPressed = kb.spaceKey.wasPressedThisFrame || (!isFlying && (kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame));
-        bool jumpReleased = kb.spaceKey.wasReleasedThisFrame || (!isFlying && (kb.wKey.wasReleasedThisFrame || kb.upArrowKey.wasReleasedThisFrame));
+        bool wJumpPressed = !isFlying && (kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame);
+        bool wJumpReleased = !isFlying && (kb.wKey.wasReleasedThisFrame || kb.upArrowKey.wasReleasedThisFrame);
 
-        if (jumpPressed && !isFlying)
-            jumpBufferTimer = jumpBufferTime;
+        // Spacebar on ground: Quick tap (< 0.15s) = crisp normal jump; Hold & Release = Super Charge Jump!
+        // Spacebar in air: Instant Wall-Jump / Double-Jump on press!
+        if (!isFlying && !isCleaveTimeStopped)
+        {
+            if (kb.spaceKey.wasPressedThisFrame)
+            {
+                if (isGrounded || coyoteTimer > 0f)
+                {
+                    isHoldingSpaceOnGround = true;
+                    spaceHoldElapsed = 0f;
+                }
+                else
+                {
+                    jumpBufferTimer = jumpBufferTime;
+                }
+            }
+
+            if (isHoldingSpaceOnGround)
+            {
+                if (kb.spaceKey.isPressed && (isGrounded || coyoteTimer > 0f))
+                {
+                    spaceHoldElapsed += Time.unscaledDeltaTime;
+                }
+                else if (kb.spaceKey.wasReleasedThisFrame)
+                {
+                    isHoldingSpaceOnGround = false;
+                    pendingReleaseSuperCharge = isChargingSuperJump ? superJumpCharge : 0f;
+                    jumpBufferTimer = jumpBufferTime;
+                }
+                else if (!kb.spaceKey.isPressed)
+                {
+                    isHoldingSpaceOnGround = false;
+                }
+                else if (!isGrounded && coyoteTimer <= 0f)
+                {
+                    // Walked off a ledge while holding Space: cancel ground charge cleanly
+                    isHoldingSpaceOnGround = false;
+                }
+            }
+        }
         else
+        {
+            isHoldingSpaceOnGround = false;
+        }
+
+        if (wJumpPressed)
+        {
+            pendingReleaseSuperCharge = 0f;
+            jumpBufferTimer = jumpBufferTime;
+        }
+        else if (jumpBufferTimer > 0f && !kb.spaceKey.wasReleasedThisFrame)
+        {
             jumpBufferTimer -= Time.unscaledDeltaTime;
+        }
 
         if (isSuperJumping && (rb.linearVelocity.y <= 0f || isGrounded))
             isSuperJumping = false;
 
-        if (jumpReleased && rb.linearVelocity.y > 0f && !isSuperJumping && !isFlying)
+        if ((wJumpReleased || (kb.spaceKey.wasReleasedThisFrame && !isChargingSuperJump && pendingReleaseSuperCharge <= 0f))
+            && rb.linearVelocity.y > 0f && !isSuperJumping && !isFlying && !isGrounded)
             rb.linearVelocity = new Vector3(rb.linearVelocity.x, rb.linearVelocity.y * 0.5f, 0f);
 
         // Dedicated Q key toggles Flight & Infinite Hover cleanly (zero conflict with Space or W!)
@@ -303,7 +358,7 @@ public class Karlson2DController : MonoBehaviour
             skidCooldownTimer -= Time.unscaledDeltaTime;
 
         HandleCrouchInput(crouchHeld);
-        UpdateSuperJumpCharge(crouchHeld);
+        UpdateSuperJumpCharge();
         HandleKarlsonTimeScale();
         UpdateVisualsAndAnimations();
     }
@@ -328,9 +383,10 @@ public class Karlson2DController : MonoBehaviour
             animeJuice.OnFlightBoostDash(new Vector3(flightBoostDir.x, flightBoostDir.y, 0f));
     }
 
-    private void UpdateSuperJumpCharge(bool crouchHeld)
+    private void UpdateSuperJumpCharge()
     {
-        bool canCharge = isGrounded && crouchHeld && !isSliding && !isGroundSlamming && !isCleaveTimeStopped;
+        bool canCharge = isGrounded && isHoldingSpaceOnGround && spaceHoldElapsed >= superJumpHoldThreshold
+            && !isSliding && !isGroundSlamming && !isFlying && !isCleaveTimeStopped;
         if (canCharge)
         {
             isChargingSuperJump = true;
@@ -339,11 +395,11 @@ public class Karlson2DController : MonoBehaviour
         else
         {
             isChargingSuperJump = false;
-            superJumpCharge = Mathf.MoveTowards(superJumpCharge, 0f, Time.unscaledDeltaTime * 3.5f);
+            superJumpCharge = Mathf.MoveTowards(superJumpCharge, 0f, Time.unscaledDeltaTime * 5.0f);
         }
 
         if (animeJuice != null)
-            animeJuice.SetSuperJumpCharge(isChargingSuperJump && superJumpCharge > 0.06f, superJumpCharge);
+            animeJuice.SetSuperJumpCharge(isChargingSuperJump && superJumpCharge > 0.04f, superJumpCharge);
     }
 
     private void FixedUpdate()
@@ -359,12 +415,13 @@ public class Karlson2DController : MonoBehaviour
         {
             if (coyoteTimer > 0f)
             {
-                if (superJumpCharge >= superJumpMinCharge)
+                float capturedCharge = Mathf.Max(pendingReleaseSuperCharge, superJumpCharge);
+                pendingReleaseSuperCharge = 0f;
+                if (capturedCharge >= superJumpMinCharge)
                 {
-                    float chargeLevel = Mathf.InverseLerp(superJumpMinCharge, 1f, superJumpCharge);
+                    float chargeLevel = Mathf.InverseLerp(superJumpMinCharge, 1f, capturedCharge);
                     float launchUp = Mathf.Lerp(superJumpMinForce, superJumpMaxForce, chargeLevel);
                     float launchX = rb.linearVelocity.x + moveInput * superJumpHorizontalAssist;
-                    float capturedCharge = superJumpCharge;
                     superJumpCharge = 0f;
                     isChargingSuperJump = false;
                     isSuperJumping = true;

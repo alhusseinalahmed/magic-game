@@ -96,6 +96,9 @@ public class AnimeCharacterJuice : MonoBehaviour
     private ParticleSystem slamDiveWindFX;
     private ParticleSystem superChargeParticles;
     private ParticleSystem vampireHoverParticles;
+    private Transform magicBroomRoot;
+    private ParticleSystem broomTailSparkles;
+    private float broomScaleCurrent;
     private bool isSuperChargingVFX;
     private bool superChargePeakFlashed;
     private bool isHoveringVFX;
@@ -576,6 +579,21 @@ public class AnimeCharacterJuice : MonoBehaviour
         float targetHover = isHoveringVFX ? 1f : 0f;
         hoverIKWeight = Mathf.Lerp(hoverIKWeight, targetHover, 1f - Mathf.Exp(-12f * dt));
 
+        // Materialize / vanish the enchanted Magic Flying Broom cleanly!
+        if (magicBroomRoot != null)
+        {
+            broomScaleCurrent = Mathf.Lerp(broomScaleCurrent, targetHover, 1f - Mathf.Exp(-(isHoveringVFX ? 18f : 22f) * dt));
+            bool showBroom = broomScaleCurrent > 0.02f;
+            if (magicBroomRoot.gameObject.activeSelf != showBroom)
+                magicBroomRoot.gameObject.SetActive(showBroom);
+            if (showBroom)
+            {
+                float gentleRoll = Mathf.Sin(Time.time * 5.2f) * 3.5f;
+                magicBroomRoot.localScale = Vector3.one * broomScaleCurrent;
+                magicBroomRoot.localRotation = Quaternion.Euler(isFlightBoostingVFX ? -4f : 4f, 0f, gentleRoll);
+            }
+        }
+
         if (superJumpPoseTimer > 0f)
             superJumpPoseTimer = Mathf.Max(0f, superJumpPoseTimer - dt);
         float targetSuperPose = superJumpPoseTimer > 0f ? 1f : 0f;
@@ -833,6 +851,15 @@ public class AnimeCharacterJuice : MonoBehaviour
         isHoveringVFX = flying;
         AnimeAudioManager.SetHoverLoop(flying);
 
+        if (flying && magicBroomRoot == null)
+            BuildMagicBroomVisual();
+
+        if (broomTailSparkles != null)
+        {
+            if (flying) broomTailSparkles.Play();
+            else broomTailSparkles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        }
+
         if (vampireHoverParticles != null)
         {
             if (flying) vampireHoverParticles.Play();
@@ -894,6 +921,118 @@ public class AnimeCharacterJuice : MonoBehaviour
 
         SpawnFlightBoostJetNeedles(origin, -dir);
         StartCoroutine(SupersonicBoostTrailRoutine(dir));
+    }
+
+    /// <summary>
+    /// Builds a cozy medieval enchanted Wizard Broom right beneath the player's hips (+Z forward, -Z straw bristles)
+    /// that materializes with golden-violet sparkles during Q Flight!
+    /// </summary>
+    private void BuildMagicBroomVisual()
+    {
+        GameObject root = new GameObject("EnchantedMagicBroom");
+        root.transform.SetParent(transform, false);
+        root.transform.localPosition = new Vector3(0f, 0.72f, -0.02f);
+        root.transform.localScale = Vector3.zero;
+        magicBroomRoot = root.transform;
+
+        Shader toon = Shader.Find("MagicGame/StylizedLowPolyToon") ?? Shader.Find("Universal Render Pipeline/Lit");
+        Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+
+        Material oakMat = new Material(toon);
+        Color oakCol = new Color(0.42f, 0.24f, 0.12f);
+        oakMat.color = oakCol;
+        if (oakMat.HasProperty("_BaseColor")) oakMat.SetColor("_BaseColor", oakCol);
+
+        Material strawMat = new Material(toon);
+        Color strawCol = new Color(0.86f, 0.68f, 0.28f);
+        strawMat.color = strawCol;
+        if (strawMat.HasProperty("_BaseColor")) strawMat.SetColor("_BaseColor", strawCol);
+
+        Material goldBandMat = new Material(lit);
+        Color goldCol = new Color(1.0f, 0.80f, 0.22f);
+        goldBandMat.color = goldCol;
+        if (goldBandMat.HasProperty("_BaseColor")) goldBandMat.SetColor("_BaseColor", goldCol);
+        if (goldBandMat.HasProperty("_EmissionColor")) { goldBandMat.EnableKeyword("_EMISSION"); goldBandMat.SetColor("_EmissionColor", goldCol * 0.9f); }
+
+        Material crystalMat = new Material(lit);
+        Color cCol = new Color(0.75f, 0.35f, 1.0f);
+        crystalMat.color = cCol;
+        if (crystalMat.HasProperty("_BaseColor")) crystalMat.SetColor("_BaseColor", cCol);
+        if (crystalMat.HasProperty("_EmissionColor")) { crystalMat.EnableKeyword("_EMISSION"); crystalMat.SetColor("_EmissionColor", cCol * 2.4f); }
+
+        // 1. Gnarled Wooden Broomstick Shaft (aligned along character local +Z forward!)
+        CreateBroomPart(magicBroomRoot, PrimitiveType.Cylinder, "BroomShaft", new Vector3(0f, 0f, 0.10f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.085f, 1.05f, 0.085f), oakMat);
+
+        // 2. Front Enchanted Crystal Tip (+Z nose)
+        CreateBroomPart(magicBroomRoot, PrimitiveType.Cylinder, "NoseBand", new Vector3(0f, 0f, 1.02f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.11f, 0.06f, 0.11f), goldBandMat);
+        CreateBroomPart(magicBroomRoot, PrimitiveType.Cube, "NoseCrystal", new Vector3(0f, 0f, 1.18f), Quaternion.Euler(45f, 45f, 45f), new Vector3(0.14f, 0.14f, 0.14f), crystalMat);
+
+        // 3. Arcane Gold Binding Bands at Tail Neck (-Z)
+        CreateBroomPart(magicBroomRoot, PrimitiveType.Cylinder, "TailBand1", new Vector3(0f, 0f, -0.68f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.14f, 0.06f, 0.14f), goldBandMat);
+        CreateBroomPart(magicBroomRoot, PrimitiveType.Cylinder, "TailBand2", new Vector3(0f, 0f, -0.82f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.18f, 0.05f, 0.18f), goldBandMat);
+
+        // 4. Layered Golden Straw Bristle Fan (-Z tail!)
+        CreateBroomPart(magicBroomRoot, PrimitiveType.Cube, "BristleCore", new Vector3(0f, 0f, -1.16f), Quaternion.Euler(0f, 0f, 0f), new Vector3(0.24f, 0.24f, 0.68f), strawMat);
+        CreateBroomPart(magicBroomRoot, PrimitiveType.Cube, "BristleTop", new Vector3(0f, 0.10f, -1.24f), Quaternion.Euler(-12f, 0f, 0f), new Vector3(0.26f, 0.12f, 0.64f), strawMat);
+        CreateBroomPart(magicBroomRoot, PrimitiveType.Cube, "BristleBot", new Vector3(0f, -0.10f, -1.24f), Quaternion.Euler(12f, 0f, 0f), new Vector3(0.26f, 0.12f, 0.64f), strawMat);
+        CreateBroomPart(magicBroomRoot, PrimitiveType.Cube, "BristleL", new Vector3(-0.10f, 0f, -1.24f), Quaternion.Euler(0f, 12f, 0f), new Vector3(0.12f, 0.24f, 0.64f), strawMat);
+        CreateBroomPart(magicBroomRoot, PrimitiveType.Cube, "BristleR", new Vector3(0.10f, 0f, -1.24f), Quaternion.Euler(0f, -12f, 0f), new Vector3(0.12f, 0.24f, 0.64f), strawMat);
+
+        // 5. Sparkling Golden-Violet Starlight Trail pouring from the straw bristles!
+        GameObject fxObj = new GameObject("BroomTailSparkles");
+        fxObj.transform.SetParent(magicBroomRoot, false);
+        fxObj.transform.localPosition = new Vector3(0f, 0f, -1.48f);
+        broomTailSparkles = fxObj.AddComponent<ParticleSystem>();
+        broomTailSparkles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        var main = broomTailSparkles.main;
+        main.playOnAwake = false;
+        main.loop = true;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.32f, 0.65f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 2.8f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.09f, 0.22f);
+        main.startColor = new ParticleSystem.MinMaxGradient(
+            new Color(1.0f, 0.88f, 0.35f, 1f),
+            new Color(0.85f, 0.32f, 1.0f, 0.95f)
+        );
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = 70;
+
+        var em = broomTailSparkles.emission;
+        em.rateOverTime = 36f;
+
+        var sh = broomTailSparkles.shape;
+        sh.shapeType = ParticleSystemShapeType.Cone;
+        sh.angle = 22f;
+        sh.radius = 0.16f;
+        fxObj.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+
+        var colLife = broomTailSparkles.colorOverLifetime;
+        colLife.enabled = true;
+        Gradient g = new Gradient();
+        g.SetKeys(
+            new[] { new GradientColorKey(new Color(1f, 0.92f, 0.45f), 0f), new GradientColorKey(new Color(0.82f, 0.30f, 1f), 1f) },
+            new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.85f, 0.4f), new GradientAlphaKey(0f, 1f) }
+        );
+        colLife.color = g;
+
+        var ren = broomTailSparkles.GetComponent<ParticleSystemRenderer>();
+        ren.sharedMaterial = AnimeVFXLibrary.StarFlareMat;
+        ren.sortingOrder = 22;
+    }
+
+    private static void CreateBroomPart(Transform parent, PrimitiveType type, string name, Vector3 pos, Quaternion rot, Vector3 scale, Material mat)
+    {
+        GameObject go = GameObject.CreatePrimitive(type);
+        go.name = name;
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = pos;
+        go.transform.localRotation = rot;
+        go.transform.localScale = scale;
+        Destroy(go.GetComponent<Collider>());
+        var r = go.GetComponent<MeshRenderer>();
+        r.sharedMaterial = mat;
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     }
 
     private void SpawnFlightBoostJetNeedles(Vector3 origin, Vector3 backDir)

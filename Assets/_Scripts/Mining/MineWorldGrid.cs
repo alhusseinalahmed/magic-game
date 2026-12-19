@@ -1137,68 +1137,88 @@ namespace MagicGame.Mining
 
         private void EmitSculptedBlockFront(Vector3 center, float half, float zBase, Color frontCol, Color topCol, int gx, int gy, MineBlockType type, float shade)
         {
-            // Deterministic organic variation per cell so rock walls feel genuinely sculpted & handcrafted (zero sterile flat grid!)
-            int h = (gx * 73856093) ^ (gy * 19349663) ^ 0x5f3759df;
-            float jx = (((h) & 15) / 15f - 0.5f) * 0.14f;
-            float jy = (((h >> 4) & 15) / 15f - 0.5f) * 0.14f;
-            float relief = (type == MineBlockType.Dirt || type == MineBlockType.Topsoil)
-                ? 0.085f + (((h >> 8) & 7) / 7f) * 0.055f
-                : 0.115f + (((h >> 8) & 7) / 7f) * 0.085f;
-            float zPeak = zBase - relief;
+            // Seamless connected-strata front rock surface (SteamWorld Dig 2 style — NO repetitive waffle pyramid grid!):
+            // Interior solid walls blend smoothly across cells with soft layered earth/stone strata,
+            // while ONLY exposed cavern rims (adjacent to Empty air) get crisp rounded 3D rock edge bevels!
+            bool openTop = gy > 0 && !IsSolid(gx, gy - 1);
+            bool openBot = gy < gridDepth - 1 && !IsSolid(gx, gy + 1);
+            bool openLeft = gx > 0 && !IsSolid(gx - 1, gy);
+            bool openRight = gx < gridWidth - 1 && !IsSolid(gx + 1, gy);
 
-            // Outer seamless cell boundary at zBase
-            Vector3 oBL = new Vector3(center.x - half, center.y - half, zBase);
-            Vector3 oTL = new Vector3(center.x - half, center.y + half, zBase);
-            Vector3 oTR = new Vector3(center.x + half, center.y + half, zBase);
-            Vector3 oBR = new Vector3(center.x + half, center.y - half, zBase);
+            // Subtle smooth horizontal geological strata waves across the earth (natural layered soil/sediment!)
+            float strataWave = Mathf.PerlinNoise(gx * 0.16f + 13.7f, gy * 0.42f + 7.1f);
+            float strataShade = Mathf.Lerp(0.90f, 1.10f, strataWave);
+            Color baseWallCol = frontCol * strataShade;
 
-            // Inner organic sculpted stone/clod plateau protruding outward at zPeak
-            float ins = half * (type == MineBlockType.VaultBrick ? 0.80f : 0.70f);
-            float c0 = (((h >> 11) & 7) / 7f - 0.5f) * 0.10f;
-            float c1 = (((h >> 14) & 7) / 7f - 0.5f) * 0.10f;
-            Vector3 iBL = new Vector3(center.x - ins + jx - c0, center.y - ins + jy + c1, zPeak);
-            Vector3 iTL = new Vector3(center.x - ins + jx + c1, center.y + ins + jy - c0, zPeak);
-            Vector3 iTR = new Vector3(center.x + ins + jx - c1, center.y + ins + jy + c0, zPeak);
-            Vector3 iBR = new Vector3(center.x + ins + jx + c0, center.y - ins + jy - c1, zPeak);
+            // Only pull corners inward along EXPOSED cavern edges so solid underground earth forms one cohesive natural wall!
+            float bevelInset = half * 0.22f;
+            float zSurface = zBase - 0.08f;
 
-            // Subtle faceted center split so even the inner rock face catches light across 2 low-poly planes!
-            Vector3 faceNormA = Vector3.Normalize(Vector3.Cross(iTL - iBL, iTR - iBL));
-            Vector3 faceNormB = Vector3.Normalize(Vector3.Cross(iTR - iBL, iBR - iBL));
-            Color plateauA = frontCol * 1.04f;
-            Color plateauB = frontCol * 0.96f;
-            AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris0, iBL, iTL, iTR, faceNormA, plateauA);
-            AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris0, iBL, iTR, iBR, faceNormB, plateauB);
+            float xL = center.x - half;
+            float xR = center.x + half;
+            float yB = center.y - half;
+            float yT = center.y + half;
 
-            // 4 angled 3D beveled stone slopes catching directional warm light & cozy shadows!
-            Color topBevelCol = Color.Lerp(frontCol, topCol, 0.55f) * 1.12f;
-            Color botBevelCol = frontCol * 0.72f;
-            Color leftBevelCol = frontCol * 0.90f;
-            Color rightBevelCol = frontCol * 0.80f;
+            float ixL = openLeft ? xL + bevelInset : xL;
+            float ixR = openRight ? xR - bevelInset : xR;
+            float iyB = openBot ? yB + bevelInset : yB;
+            float iyT = openTop ? yT - bevelInset : yT;
 
-            AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0, iTL, oTL, oTR, iTR, new Vector3(0f, 0.55f, -0.83f), topBevelCol);
-            AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0, oBL, iBL, iBR, oBR, new Vector3(0f, -0.55f, -0.83f), botBevelCol);
-            AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0, oBL, oTL, iTL, iBL, new Vector3(-0.55f, 0f, -0.83f), leftBevelCol);
-            AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0, iBR, iTR, oTR, oBR, new Vector3(0.55f, 0f, -0.83f), rightBevelCol);
+            Vector3 iBL = new Vector3(ixL, iyB, zSurface);
+            Vector3 iTL = new Vector3(ixL, iyT, zSurface);
+            Vector3 iTR = new Vector3(ixR, iyT, zSurface);
+            Vector3 iBR = new Vector3(ixR, iyB, zSurface);
 
-            // Organic embedded cobblestone pebble bump on ~45% of natural rock/soil blocks!
-            if (((h >> 17) & 3) == 0 && type != MineBlockType.VaultBrick && type != MineBlockType.Bedrock)
+            // Main smooth natural rock/soil face
+            AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0, iBL, iTL, iTR, iBR, Vector3.back, baseWallCol);
+
+            // Crisp angled 3D edge bevels ONLY along exposed cavern walls/ceilings/floors!
+            if (openTop)
             {
-                float px = (((h >> 19) & 7) / 7f - 0.5f) * (half * 0.9f);
-                float py = (((h >> 22) & 7) / 7f - 0.5f) * (half * 0.9f);
-                float pr = 0.14f + (((h >> 25) & 3) / 3f) * 0.10f;
-                Vector3 pc = new Vector3(center.x + px, center.y + py, zPeak - 0.01f);
-                Vector3 pTip = new Vector3(pc.x, pc.y, zPeak - 0.09f);
-                Color pebCol = Color.Lerp(frontCol, new Color(0.52f, 0.48f, 0.44f), 0.45f) * shade;
+                Color topRim = Color.Lerp(baseWallCol, topCol, 0.65f) * 1.12f;
+                AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0,
+                    iTL, new Vector3(xL, yT, zBase), new Vector3(xR, yT, zBase), iTR,
+                    new Vector3(0f, 0.55f, -0.83f), topRim);
+            }
+            if (openBot)
+            {
+                AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0,
+                    new Vector3(xL, yB, zBase), iBL, iBR, new Vector3(xR, yB, zBase),
+                    new Vector3(0f, -0.55f, -0.83f), baseWallCol * 0.72f);
+            }
+            if (openLeft)
+            {
+                AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0,
+                    new Vector3(xL, yB, zBase), new Vector3(xL, yT, zBase), iTL, iBL,
+                    new Vector3(-0.55f, 0f, -0.83f), baseWallCol * 0.88f);
+            }
+            if (openRight)
+            {
+                AddQuad(tmpVerts, tmpNorms, tmpCols, tmpTris0,
+                    iBR, iTR, new Vector3(xR, yT, zBase), new Vector3(xR, yB, zBase),
+                    new Vector3(0.55f, 0f, -0.83f), baseWallCol * 0.80f);
+            }
+
+            // Scattered organic stone pebbles & medieval soil speckles (breaks up monotony naturally!)
+            int h = (gx * 73856093) ^ (gy * 19349663) ^ 0x5f3759df;
+            if (((h >> 12) & 3) == 0 && type != MineBlockType.VaultBrick && type != MineBlockType.Bedrock)
+            {
+                float px = (((h >> 14) & 7) / 7f - 0.5f) * (half * 1.1f);
+                float py = (((h >> 17) & 7) / 7f - 0.5f) * (half * 1.1f);
+                float pr = 0.13f + (((h >> 20) & 3) / 3f) * 0.11f;
+                Vector3 pc = new Vector3(center.x + px, center.y + py, zSurface - 0.01f);
+                Vector3 pTip = new Vector3(pc.x, pc.y, zSurface - 0.08f);
+                Color pebCol = Color.Lerp(baseWallCol, new Color(0.50f, 0.46f, 0.42f), 0.48f) * shade;
 
                 Vector3 pT = pc + new Vector3(0f, pr, 0f);
-                Vector3 pR = pc + new Vector3(pr * 1.15f, 0f, 0f);
+                Vector3 pR = pc + new Vector3(pr * 1.2f, 0f, 0f);
                 Vector3 pB = pc + new Vector3(0f, -pr * 0.85f, 0f);
-                Vector3 pL = pc + new Vector3(-pr * 1.1f, 0f, 0f);
+                Vector3 pL = pc + new Vector3(-pr * 1.15f, 0f, 0f);
 
-                AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris0, pTip, pT, pR, new Vector3(0.35f, 0.45f, -0.82f), pebCol * 1.15f);
+                AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris0, pTip, pT, pR, new Vector3(0.35f, 0.45f, -0.82f), pebCol * 1.12f);
                 AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris0, pTip, pR, pB, new Vector3(0.4f, -0.4f, -0.82f), pebCol * 0.85f);
                 AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris0, pTip, pB, pL, new Vector3(-0.4f, -0.4f, -0.82f), pebCol * 0.78f);
-                AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris0, pTip, pL, pT, new Vector3(-0.35f, 0.45f, -0.82f), pebCol * 1.05f);
+                AddTri(tmpVerts, tmpNorms, tmpCols, tmpTris0, pTip, pL, pT, new Vector3(-0.35f, 0.45f, -0.82f), pebCol * 1.04f);
             }
         }
 

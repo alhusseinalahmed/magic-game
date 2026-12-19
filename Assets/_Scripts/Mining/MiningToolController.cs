@@ -6,57 +6,54 @@ using UnityEngine.Rendering;
 namespace MagicGame.Mining
 {
     /// <summary>
-    /// Upgradeable 3D Pickaxe & Mining Tool on LMB!
-    /// - Procedurally builds & attaches a stylized glowing 3D Pickaxe into the player's Right Hand bone,
-    ///   evolving its silhouette & HDR glow across Tiers 1 -> 6.
-    /// - Supports snappy 8-directional mouse-aimed digging, Giant Crystal Geode mining, Cave Vault Guardian
-    ///   melee defense, automatic every-4th-swing Seismic Shockwave Finisher (Swing Lv 2+), and [T] Surface Recall!
+    /// Levitating Enchanted Magic Pickaxe controlled telekinetically by the player!
+    /// - Floats smoothly beside the player's shoulder with a glowing magical sparkle aura when idle.
+    /// - When holding LMB, glides directly to the targeted block/geode/zombie in full 360 degrees
+    ///   and performs a crisp, weighty 3-phase enchanted chop (cock back -> snap strike -> bounce!)
+    ///   completely independent of human arm bone constraints!
+    /// - Zero camera shake while mining; evolves visually across Tiers 1 -> 6.
     /// </summary>
     public class MiningToolController : MonoBehaviour
     {
-        [Header("Mining Reach & Feel")]
-        public float mineReach = 4.1f;
-        public float guardianHitRange = 3.1f;
+        [Header("Magic Pickaxe Reach & Feel")]
+        public float mineReach = 4.6f;
+        public float guardianHitRange = 3.2f;
         public float swingArcFlashDuration = 0.16f;
 
         public float RecallCooldownRemaining => recallCooldownTimer;
-        public bool IsSwinging => swingCooldown > 0.02f;
+        public bool IsSwinging => chopAnimElapsed < chopAnimDuration;
         public int SeismicComboCounter => seismicSwingCounter;
 
         private Karlson2DController controller;
-        private AnimeCharacterJuice animeJuice;
-        private SmoothCamera25D smoothCam;
         private Camera mainCam;
 
         private Transform pickaxeRoot;
+        private Transform pickaxeVisualPivot;
         private MeshRenderer handleRend;
         private MeshRenderer headRend;
         private MeshRenderer crystalCoreRend;
         private TrailRenderer tipTrail;
+        private ParticleSystem arcaneMotes;
         private Material handleMat;
         private Material headMat;
         private Material coreMat;
         private int currentVisualTier = 1;
 
+        private Vector3 currentWorldPos;
+        private Quaternion currentWorldRot = Quaternion.identity;
+        private float facingSign = 1f;
+
         private float swingCooldown;
         private int seismicSwingCounter;
         private float recallCooldownTimer;
         private bool swingAlternateFlip;
-        private Animator playerAnimator;
 
-        // Smooth 3-Phase Procedural Right-Arm Mining Chop Rig (zero jank, zero wrong-hand mirror!)
-        private Transform rightUpperArmBone;
-        private Transform rightLowerArmBone;
-        private Transform rightHandBone;
-        private Transform upperChestBone;
         private float chopAnimElapsed = 99f;
         private float chopAnimDuration = 0.28f;
-        private float chopBlendWeight;
-        private float chopAimPitchDeg;
-        private float chopVariantRoll;
         private bool chopIsHeavy;
         private bool pendingImpactTriggered;
-        private Vector3 pendingAimDir;
+        private Vector3 chopTargetWorld;
+        private Vector3 chopAimDir = Vector3.right;
         private Vector2Int pendingAimCell;
         private bool pendingHasAimCell;
         private bool pendingIsSeismic;
@@ -68,17 +65,17 @@ namespace MagicGame.Mining
         private void Awake()
         {
             controller = GetComponent<Karlson2DController>();
-            animeJuice = GetComponentInChildren<AnimeCharacterJuice>();
             mainCam = Camera.main;
-            if (mainCam != null)
-                smoothCam = mainCam.GetComponent<SmoothCamera25D>();
         }
 
         private void Start()
         {
-            BuildPickaxeVisual();
+            BuildFloatingPickaxeVisual();
             int tier = MiningProgressionManager.Instance != null ? MiningProgressionManager.Instance.PickaxeTier : 1;
             RefreshPickaxeVisualTier(tier);
+            currentWorldPos = GetIdleHoverPosition();
+            if (pickaxeRoot != null)
+                pickaxeRoot.position = currentWorldPos;
         }
 
         private void OnDestroy()
@@ -89,178 +86,170 @@ namespace MagicGame.Mining
             if (pickaxeRoot != null) Destroy(pickaxeRoot.gameObject);
         }
 
-        private void BuildPickaxeVisual()
+        private void BuildFloatingPickaxeVisual()
         {
-            playerAnimator = GetComponentInChildren<Animator>();
-            Transform handBone = null;
-            if (playerAnimator != null && playerAnimator.isHuman)
-            {
-                handBone = playerAnimator.GetBoneTransform(HumanBodyBones.RightHand);
-                rightUpperArmBone = playerAnimator.GetBoneTransform(HumanBodyBones.RightUpperArm);
-                rightLowerArmBone = playerAnimator.GetBoneTransform(HumanBodyBones.RightLowerArm);
-                rightHandBone = handBone;
-                upperChestBone = playerAnimator.GetBoneTransform(HumanBodyBones.UpperChest)
-                    ?? playerAnimator.GetBoneTransform(HumanBodyBones.Chest);
-            }
-            if (handBone == null && animeJuice != null)
-                handBone = animeJuice.rightHandBone;
-            if (handBone == null) handBone = transform;
-
-            GameObject root = new GameObject("UpgradeableMiningPickaxe");
-            root.transform.SetParent(handBone, false);
-
-            // Compute exact palm-grip basis directly from the Mixamo RightHand finger bones so
-            // the handle sits squarely across the closed fist (+Y up handle) and the curved pick
-            // spikes point straight outward along the chop plane (+Z forward)!
-            Vector3 localPos = new Vector3(0.01f, 0.075f, 0.025f);
-            Quaternion localRot = Quaternion.Euler(90f, 0f, -90f);
-
-            if (playerAnimator != null && playerAnimator.isHuman)
-            {
-                Transform idxFinger = playerAnimator.GetBoneTransform(HumanBodyBones.RightIndexProximal);
-                Transform pinkyFinger = playerAnimator.GetBoneTransform(HumanBodyBones.RightLittleProximal);
-                Transform midFinger = playerAnimator.GetBoneTransform(HumanBodyBones.RightMiddleProximal);
-                if (idxFinger != null && pinkyFinger != null && midFinger != null)
-                {
-                    Vector3 palmCenterLocal = handBone.InverseTransformPoint((idxFinger.position + pinkyFinger.position) * 0.5f);
-                    Vector3 acrossPalm = handBone.InverseTransformPoint(idxFinger.position) - handBone.InverseTransformPoint(pinkyFinger.position);
-                    Vector3 fingerForward = handBone.InverseTransformPoint(midFinger.position);
-
-                    if (acrossPalm.sqrMagnitude > 0.00001f && fingerForward.sqrMagnitude > 0.00001f)
-                    {
-                        // Handle extends from pinky -> index (thumb side up = +Y of pickaxe!)
-                        Vector3 handleUp = acrossPalm.normalized;
-                        // Pickaxe chopping spikes extend forward out the knuckle/finger direction (+Z of pickaxe!)
-                        Vector3 bladeForward = Vector3.ProjectOnPlane(fingerForward, handleUp).normalized;
-                        if (bladeForward.sqrMagnitude > 0.001f)
-                        {
-                            localPos = palmCenterLocal * 0.85f;
-                            localRot = Quaternion.LookRotation(bladeForward, handleUp);
-                        }
-                    }
-                }
-            }
-
-            root.transform.localPosition = localPos;
-            root.transform.localRotation = localRot;
-            root.transform.localScale = Vector3.one;
+            // World-space floating enchanted pickaxe (detached from character skeleton for silky 360-degree telekinetic motion!)
+            GameObject root = new GameObject("LevitatingMagicPickaxe");
             pickaxeRoot = root.transform;
 
-            Shader lit = Shader.Find("Universal Render Pipeline/Lit");
-            if (lit == null) lit = Shader.Find("Standard");
+            GameObject pivot = new GameObject("PickaxePivot");
+            pivot.transform.SetParent(pickaxeRoot, false);
+            pickaxeVisualPivot = pivot.transform;
 
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             handleMat = new Material(lit);
             headMat = new Material(lit);
             coreMat = new Material(lit);
 
-            // 1. Sturdy Grip Handle (extends cleanly from palm pommel at -0.14 up to pick head at +0.62)
+            // Built cleanly in the XY side-view plane:
+            //   Handle runs along +Y (-0.38 .. +0.46)
+            //   Curved twin pick spikes extend along +X (front biting spike) & -X (rear chisel)
+            //   so rotating around Z swings the curved spike cleanly in the exact 2.5D XY gameplay plane!
+
+            // 1. Turned Oak/Arcane Handle
             GameObject handle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             handle.name = "PickaxeHandle";
-            handle.transform.SetParent(pickaxeRoot, false);
-            handle.transform.localPosition = new Vector3(0f, 0.24f, 0f);
-            handle.transform.localScale = new Vector3(0.058f, 0.42f, 0.058f);
+            handle.transform.SetParent(pickaxeVisualPivot, false);
+            handle.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+            handle.transform.localScale = new Vector3(0.085f, 0.48f, 0.085f);
             Destroy(handle.GetComponent<Collider>());
             handleRend = handle.GetComponent<MeshRenderer>();
             handleRend.sharedMaterial = handleMat;
             handleRend.shadowCastingMode = ShadowCastingMode.Off;
 
-            // Pommel cap at bottom of grip
-            CreatePickTip(pickaxeRoot, new Vector3(0f, -0.18f, 0f), Quaternion.identity, new Vector3(0.085f, 0.065f, 0.085f));
+            // Pommel cap at handle base
+            CreatePickPart(pickaxeVisualPivot, new Vector3(0f, -0.44f, 0f), Quaternion.identity, new Vector3(0.125f, 0.09f, 0.125f), headMat);
 
-            // 2. Curved Double-Spike Mining Pickaxe Head (oriented along +Z / -Z so spikes chop cleanly forward!)
+            // 2. Heavy Curved Fantasy Pickaxe Head at top of handle (+Y = 0.44)
             GameObject headPivot = new GameObject("PickaxeHeadPivot");
-            headPivot.transform.SetParent(pickaxeRoot, false);
-            headPivot.transform.localPosition = new Vector3(0f, 0.62f, 0f);
+            headPivot.transform.SetParent(pickaxeVisualPivot, false);
+            headPivot.transform.localPosition = new Vector3(0f, 0.44f, 0f);
 
-            // Central iron collar socket
-            GameObject bladeMain = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            bladeMain.name = "PickBladeCollar";
-            bladeMain.transform.SetParent(headPivot.transform, false);
-            bladeMain.transform.localScale = new Vector3(0.115f, 0.145f, 0.24f);
-            Destroy(bladeMain.GetComponent<Collider>());
-            headRend = bladeMain.GetComponent<MeshRenderer>();
+            // Central forged collar
+            GameObject collar = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            collar.name = "PickCollar";
+            collar.transform.SetParent(headPivot.transform, false);
+            collar.transform.localScale = new Vector3(0.28f, 0.18f, 0.15f);
+            Destroy(collar.GetComponent<Collider>());
+            headRend = collar.GetComponent<MeshRenderer>();
             headRend.sharedMaterial = headMat;
             headRend.shadowCastingMode = ShadowCastingMode.Off;
 
-            // Forward curved main pick spike (+Z, angled down slightly like a real heavy pickaxe!)
-            CreatePickTip(headPivot.transform, new Vector3(0f, -0.025f, 0.24f), Quaternion.Euler(14f, 0f, 0f), new Vector3(0.072f, 0.092f, 0.30f));
-            CreatePickTip(headPivot.transform, new Vector3(0f, -0.105f, 0.44f), Quaternion.Euler(30f, 0f, 0f), new Vector3(0.048f, 0.055f, 0.22f));
+            // Front curved main chopping spike (+X, arching slightly downward for classic pickaxe bite!)
+            CreatePickPart(headPivot.transform, new Vector3(0.28f, -0.04f, 0f), Quaternion.Euler(0f, 0f, -16f), new Vector3(0.34f, 0.115f, 0.095f), headMat);
+            CreatePickPart(headPivot.transform, new Vector3(0.52f, -0.15f, 0f), Quaternion.Euler(0f, 0f, -34f), new Vector3(0.26f, 0.068f, 0.065f), headMat);
 
-            // Rear counterweight chisel spike (-Z)
-            CreatePickTip(headPivot.transform, new Vector3(0f, -0.02f, -0.22f), Quaternion.Euler(-14f, 0f, 0f), new Vector3(0.082f, 0.085f, 0.26f));
-            CreatePickTip(headPivot.transform, new Vector3(0f, -0.085f, -0.38f), Quaternion.Euler(-28f, 0f, 0f), new Vector3(0.095f, 0.042f, 0.16f));
+            // Rear balanced chisel spike (-X)
+            CreatePickPart(headPivot.transform, new Vector3(-0.26f, -0.03f, 0f), Quaternion.Euler(0f, 0f, 15f), new Vector3(0.30f, 0.105f, 0.105f), headMat);
+            CreatePickPart(headPivot.transform, new Vector3(-0.46f, -0.12f, 0f), Quaternion.Euler(0f, 0f, 30f), new Vector3(0.20f, 0.055f, 0.115f), headMat);
 
-            // 3. Glowing Arcane Crystal Socket embedded on both sides of the collar (scales & glows brighter every tier!)
+            // 3. Glowing Enchanted Core Gem embedded in collar
             GameObject core = GameObject.CreatePrimitive(PrimitiveType.Cube);
             core.name = "PickArcaneCore";
             core.transform.SetParent(headPivot.transform, false);
-            core.transform.localPosition = new Vector3(0f, 0.03f, 0.02f);
+            core.transform.localPosition = new Vector3(0f, 0.03f, -0.02f);
             core.transform.localRotation = Quaternion.Euler(45f, 45f, 45f);
-            core.transform.localScale = new Vector3(0.14f, 0.14f, 0.14f);
+            core.transform.localScale = new Vector3(0.18f, 0.18f, 0.18f);
             Destroy(core.GetComponent<Collider>());
             crystalCoreRend = core.GetComponent<MeshRenderer>();
             crystalCoreRend.sharedMaterial = coreMat;
             crystalCoreRend.shadowCastingMode = ShadowCastingMode.Off;
 
-            // 4. Tip Trail Renderer right at the front chopping point (+Z tip!)
+            // 4. Luminous Tip Trail on the front chopping point (+X tip!)
             GameObject tipObj = new GameObject("PickTipTrail");
             tipObj.transform.SetParent(headPivot.transform, false);
-            tipObj.transform.localPosition = new Vector3(0f, -0.14f, 0.54f);
+            tipObj.transform.localPosition = new Vector3(0.64f, -0.22f, -0.05f);
             tipTrail = tipObj.AddComponent<TrailRenderer>();
-            tipTrail.time = 0.14f;
-            tipTrail.startWidth = 0.22f;
+            tipTrail.time = 0.13f;
+            tipTrail.startWidth = 0.24f;
             tipTrail.endWidth = 0.01f;
             tipTrail.emitting = false;
             tipTrail.sharedMaterial = AnimeVFXLibrary.GlowOrbMat;
             tipTrail.shadowCastingMode = ShadowCastingMode.Off;
             tipTrail.receiveShadows = false;
-            tipTrail.sortingOrder = 21;
+            tipTrail.sortingOrder = 22;
+
+            // 5. Gentle Enchanted Levitation Sparkle Motes orbiting the pickaxe!
+            GameObject moteObj = new GameObject("PickMagicMotes");
+            moteObj.transform.SetParent(headPivot.transform, false);
+            arcaneMotes = moteObj.AddComponent<ParticleSystem>();
+            arcaneMotes.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var main = arcaneMotes.main;
+            main.playOnAwake = true;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.85f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.15f, 0.55f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.14f);
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 28;
+
+            var em = arcaneMotes.emission;
+            em.rateOverTime = 14f;
+
+            var sh = arcaneMotes.shape;
+            sh.shapeType = ParticleSystemShapeType.Sphere;
+            sh.radius = 0.42f;
+
+            var colLife = arcaneMotes.colorOverLifetime;
+            colLife.enabled = true;
+            Gradient g = new Gradient();
+            g.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(0.55f, 0.92f, 1f), 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.9f, 0.25f), new GradientAlphaKey(0f, 1f) }
+            );
+            colLife.color = g;
+
+            var ren = arcaneMotes.GetComponent<ParticleSystemRenderer>();
+            ren.sharedMaterial = AnimeVFXLibrary.StarFlareMat;
+            ren.sortingOrder = 21;
+            arcaneMotes.Play();
         }
 
-        private void CreatePickTip(Transform parent, Vector3 localPos, Quaternion localRot, Vector3 scale)
+        private static GameObject CreatePickPart(Transform parent, Vector3 localPos, Quaternion localRot, Vector3 scale, Material mat)
         {
-            GameObject tip = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            tip.name = "PickTip";
-            tip.transform.SetParent(parent, false);
-            tip.transform.localPosition = localPos;
-            tip.transform.localRotation = localRot;
-            tip.transform.localScale = scale;
-            Destroy(tip.GetComponent<Collider>());
-            MeshRenderer r = tip.GetComponent<MeshRenderer>();
-            r.sharedMaterial = headMat;
+            GameObject part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            part.name = "PickPart";
+            part.transform.SetParent(parent, false);
+            part.transform.localPosition = localPos;
+            part.transform.localRotation = localRot;
+            part.transform.localScale = scale;
+            Destroy(part.GetComponent<Collider>());
+            MeshRenderer r = part.GetComponent<MeshRenderer>();
+            r.sharedMaterial = mat;
             r.shadowCastingMode = ShadowCastingMode.Off;
+            return part;
         }
 
         public void RefreshPickaxeVisualTier(int tier)
         {
             currentVisualTier = Mathf.Clamp(tier, 1, 6);
-            if (pickaxeRoot == null) return;
+            if (pickaxeVisualPivot == null) return;
 
             Color accent = MiningProgressionManager.GetPickaxeAccentColor(currentVisualTier);
-            Color woodColor = currentVisualTier <= 2 ? new Color(0.46f, 0.29f, 0.16f)
-                : (currentVisualTier <= 4 ? new Color(0.22f, 0.24f, 0.34f) : new Color(0.16f, 0.10f, 0.26f));
-            Color metalColor = currentVisualTier == 1 ? new Color(0.55f, 0.44f, 0.36f)
-                : (currentVisualTier == 2 ? new Color(0.76f, 0.84f, 0.92f) : Color.Lerp(new Color(0.85f, 0.9f, 1f), accent, 0.55f));
+            Color woodColor = currentVisualTier <= 2 ? new Color(0.48f, 0.30f, 0.16f)
+                : (currentVisualTier <= 4 ? new Color(0.24f, 0.26f, 0.38f) : new Color(0.18f, 0.11f, 0.28f));
+            Color metalColor = currentVisualTier == 1 ? new Color(0.60f, 0.48f, 0.40f)
+                : (currentVisualTier == 2 ? new Color(0.80f, 0.88f, 0.96f) : Color.Lerp(new Color(0.86f, 0.92f, 1f), accent, 0.55f));
 
-            ApplyLitColor(handleMat, woodColor, Color.black, 0.35f, 0.1f);
-            ApplyLitColor(headMat, metalColor, currentVisualTier >= 3 ? accent * (0.45f * (currentVisualTier - 2)) : Color.black, 0.82f, 0.65f);
-            ApplyLitColor(coreMat, accent, accent * (0.6f + currentVisualTier * 0.55f), 0.95f, 0.2f);
+            ApplyLitColor(handleMat, woodColor, Color.black, 0.38f, 0.12f);
+            ApplyLitColor(headMat, metalColor, currentVisualTier >= 3 ? accent * (0.48f * (currentVisualTier - 2)) : accent * 0.18f, 0.85f, 0.68f);
+            ApplyLitColor(coreMat, accent, accent * (0.9f + currentVisualTier * 0.55f), 0.95f, 0.2f);
 
-            // Pickaxe physically grows slightly beefier & flashier as you upgrade!
-            float scaleBoost = 1.0f + (currentVisualTier - 1) * 0.085f;
-            pickaxeRoot.localScale = Vector3.one * scaleBoost;
-
-            if (crystalCoreRend != null)
-            {
-                crystalCoreRend.gameObject.SetActive(currentVisualTier >= 2);
-                crystalCoreRend.transform.localScale = Vector3.one * (0.12f + (currentVisualTier - 1) * 0.028f);
-            }
+            float scaleBoost = 1.0f + (currentVisualTier - 1) * 0.08f;
+            pickaxeVisualPivot.localScale = Vector3.one * scaleBoost;
 
             if (tipTrail != null)
             {
                 tipTrail.startColor = accent;
                 tipTrail.endColor = new Color(accent.r, accent.g, accent.b, 0f);
-                tipTrail.startWidth = 0.18f + (currentVisualTier - 1) * 0.055f;
+                tipTrail.startWidth = 0.20f + (currentVisualTier - 1) * 0.05f;
+            }
+
+            if (arcaneMotes != null)
+            {
+                var main = arcaneMotes.main;
+                main.startColor = new ParticleSystem.MinMaxGradient(Color.white, accent);
             }
         }
 
@@ -298,117 +287,121 @@ namespace MagicGame.Mining
             if (swingCooldown > 0f) swingCooldown -= Time.unscaledDeltaTime;
             if (recallCooldownTimer > 0f) recallCooldownTimer = Mathf.Max(0f, recallCooldownTimer - Time.unscaledDeltaTime);
 
+            if (controller != null && Mathf.Abs(controller.MoveInput) > 0.1f)
+                facingSign = controller.MoveInput > 0f ? 1f : -1f;
+
             UpdateAimHighlight();
 
             // [T] Surface Recall Warp (unlocked at Vitality & Recall Lv 2+)
             if (Keyboard.current != null && Keyboard.current.tKey.wasPressedThisFrame)
                 TrySurfaceRecallWarp();
 
-            // Hold or Tap LMB to swing Pickaxe smoothly!
+            // Hold or Tap LMB to command the Enchanted Magic Pickaxe!
             Mouse mouse = Mouse.current;
             bool lmbHeld = mouse != null && mouse.leftButton.isPressed;
             bool canSwing = controller == null || !controller.isCleaveTimeStopped;
 
             if (lmbHeld && canSwing && swingCooldown <= 0f)
             {
-                StartPickaxeChop();
+                StartFloatingPickaxeChop();
             }
 
-            // Advance 3-phase chop animation and fire the rock impact at the exact downswing contact frame (u = 0.42)!
+            // Advance 3-phase telekinetic chop & trigger exact block impact at bite peak (u = 0.44)!
             if (chopAnimElapsed < chopAnimDuration)
             {
                 chopAnimElapsed += Time.deltaTime;
                 float u = Mathf.Clamp01(chopAnimElapsed / Mathf.Max(0.08f, chopAnimDuration));
-                if (!pendingImpactTriggered && u >= 0.40f)
+                if (!pendingImpactTriggered && u >= 0.44f)
                 {
                     pendingImpactTriggered = true;
                     ExecutePickaxeImpact();
                 }
             }
+
+            UpdateFloatingPickaxeTransform(Time.deltaTime);
         }
 
-        private void LateUpdate()
+        private Vector3 GetIdleHoverPosition()
         {
-            // Apply silky-smooth 3-phase right-arm mining chop directly after Animator evaluation
-            // (yields cleanly whenever Cleave/Aard/Wall-Brace IK is active!)
-            if (rightUpperArmBone == null || rightLowerArmBone == null || rightHandBone == null) return;
-            if (animeJuice != null && animeJuice.IsSpellOrWallArmIKActive)
+            float bob = Mathf.Sin(Time.time * 3.2f) * 0.14f;
+            float sway = Mathf.Cos(Time.time * 2.1f) * 0.08f;
+            return transform.position + new Vector3(-facingSign * 0.95f + sway, 1.85f + bob, -0.35f);
+        }
+
+        private void UpdateFloatingPickaxeTransform(float dt)
+        {
+            if (pickaxeRoot == null) return;
+
+            bool swinging = chopAnimElapsed < chopAnimDuration;
+            if (!swinging)
             {
-                chopBlendWeight = Mathf.Lerp(chopBlendWeight, 0f, Time.unscaledDeltaTime * 24f);
+                // Graceful enchanted hover beside player's shoulder!
+                Vector3 desiredPos = GetIdleHoverPosition();
+                float gentleTilt = -facingSign * (20f + Mathf.Sin(Time.time * 2.4f) * 8f);
+                Quaternion desiredRot = Quaternion.Euler(0f, facingSign >= 0f ? 0f : 180f, facingSign >= 0f ? gentleTilt : -gentleTilt);
+
+                currentWorldPos = Vector3.Lerp(currentWorldPos, desiredPos, 1f - Mathf.Exp(-11f * dt));
+                currentWorldRot = Quaternion.Slerp(currentWorldRot, desiredRot, 1f - Mathf.Exp(-10f * dt));
+
+                pickaxeRoot.position = currentWorldPos;
+                pickaxeRoot.rotation = currentWorldRot;
                 return;
             }
 
-            float dt = Time.deltaTime;
-            bool swinging = chopAnimElapsed < chopAnimDuration;
-            float targetBlend = swinging ? 1f : 0f;
-            chopBlendWeight = Mathf.Lerp(chopBlendWeight, targetBlend, 1f - Mathf.Exp(-(swinging ? 34f : 12f) * dt));
-            if (chopBlendWeight < 0.01f) return;
-
+            // Silky 3-Phase Telekinetic Chop right at the targeted rock block!
             float u = Mathf.Clamp01(chopAnimElapsed / Mathf.Max(0.08f, chopAnimDuration));
+            bool aimRight = chopAimDir.x >= -0.05f;
+            float baseAngleDeg = Mathf.Atan2(chopAimDir.y, chopAimDir.x) * Mathf.Rad2Deg;
 
-            // 3-Phase Weighty Mining Chop Curve:
-            //   0.00 -> 0.30 : Crisp overhead anticipation raise (arm cocks back cleanly)
-            //   0.30 -> 0.56 : Fast decisive downward strike right into the rock block!
-            //   0.56 -> 1.00 : Soft cushioned hit-recoil bounce back to ready!
-            float swingAngle;
-            float elbowBend;
-            float wristSnap;
+            // Anchor slightly back from the block face so the pickaxe head bites right into the surface!
+            Vector3 strikeAnchor = chopTargetWorld - chopAimDir * 0.72f;
+            strikeAnchor.z = -0.65f;
+
+            float pullBack;
+            float swingOffsetDeg;
+            float windSign = aimRight ? 1f : -1f; // Overhead wind-up on whichever side you're aiming!
+
             if (u < 0.30f)
             {
+                // Phase 1: Crisp wind-up raise back!
                 float t = u / 0.30f;
                 float ease = 1f - (1f - t) * (1f - t);
-                swingAngle = Mathf.Lerp(-12f, chopIsHeavy ? -112f : -88f, ease);
-                elbowBend = Mathf.Lerp(26f, 68f, ease);
-                wristSnap = Mathf.Lerp(0f, -32f, ease);
+                pullBack = Mathf.Lerp(0.15f, chopIsHeavy ? 0.62f : 0.46f, ease);
+                swingOffsetDeg = Mathf.Lerp(10f, chopIsHeavy ? 88f : 72f, ease) * windSign;
             }
-            else if (u < 0.56f)
+            else if (u < 0.54f)
             {
-                float t = (u - 0.30f) / 0.26f;
+                // Phase 2: Fast decisive strike straight into the block!
+                float t = (u - 0.30f) / 0.24f;
                 float ease = t * t * (3f - 2f * t);
-                swingAngle = Mathf.Lerp(chopIsHeavy ? -112f : -88f, chopIsHeavy ? 52f : 38f, ease);
-                elbowBend = Mathf.Lerp(68f, 14f, ease);
-                wristSnap = Mathf.Lerp(-32f, 34f, ease);
+                pullBack = Mathf.Lerp(chopIsHeavy ? 0.62f : 0.46f, -0.18f, ease);
+                swingOffsetDeg = Mathf.Lerp(chopIsHeavy ? 88f : 72f, chopIsHeavy ? -42f : -32f, ease) * windSign;
             }
             else
             {
-                float t = (u - 0.56f) / 0.44f;
-                float recoil = Mathf.Sin(t * Mathf.PI) * 14f;
-                swingAngle = Mathf.Lerp(chopIsHeavy ? 52f : 38f, 6f, t) - recoil;
-                elbowBend = Mathf.Lerp(14f, 32f, t);
-                wristSnap = Mathf.Lerp(34f, 0f, t);
+                // Phase 3: Elastic cushioned bounce off the rock!
+                float t = (u - 0.54f) / 0.46f;
+                float bounce = Mathf.Sin(t * Mathf.PI) * 0.22f;
+                pullBack = Mathf.Lerp(-0.18f, 0.22f, t) + bounce;
+                swingOffsetDeg = Mathf.Lerp(chopIsHeavy ? -42f : -32f, 16f, t) * windSign;
             }
 
-            // World-space character right/forward axes so the chop cleanly arcs along the player's facing plane!
-            Transform vis = playerAnimator != null ? playerAnimator.transform : transform;
-            Vector3 charRight = vis.right;
-            Vector3 charFwd = vis.forward;
-            Vector3 charUp = vis.up;
+            Vector3 targetPos = strikeAnchor - chopAimDir * pullBack;
+            targetPos.z = -0.65f;
 
-            // Aim pitch tilts the whole chop plane smoothly toward ceilings (+up), walls (level), or floors (-down)!
-            float totalPitch = swingAngle - chopAimPitchDeg * 0.65f;
+            // Orient the Pickaxe so its front spike (+X in local space) aims along baseAngleDeg,
+            // flipped cleanly on Y when aiming left so the curved pick tip ALWAYS arches downward into the strike!
+            Quaternion targetRot;
+            if (aimRight)
+                targetRot = Quaternion.Euler(0f, 0f, baseAngleDeg + swingOffsetDeg);
+            else
+                targetRot = Quaternion.Euler(0f, 0f, baseAngleDeg + swingOffsetDeg + 180f) * Quaternion.Euler(0f, 180f, 0f);
 
-            // Apply smooth additive shoulder pitch + subtle organic variant roll
-            Quaternion upperDelta = Quaternion.AngleAxis(totalPitch * chopBlendWeight, charRight)
-                * Quaternion.AngleAxis(chopVariantRoll * chopBlendWeight, charFwd);
-            rightUpperArmBone.rotation = upperDelta * rightUpperArmBone.rotation;
+            currentWorldPos = Vector3.Lerp(currentWorldPos, targetPos, 1f - Mathf.Exp(-34f * dt));
+            currentWorldRot = Quaternion.Slerp(currentWorldRot, targetRot, 1f - Mathf.Exp(-36f * dt));
 
-            // Natural elbow cock on backswing -> crisp extension on strike!
-            Quaternion elbowDelta = Quaternion.AngleAxis(-elbowBend * chopBlendWeight, charRight);
-            rightLowerArmBone.rotation = elbowDelta * rightLowerArmBone.rotation;
-
-            // Crisp wrist flick at impact so the curved pickaxe spike bites straight into the stone!
-            Quaternion wristDelta = Quaternion.AngleAxis(wristSnap * chopBlendWeight, charRight);
-            rightHandBone.rotation = wristDelta * rightHandBone.rotation;
-
-            // Subtle upper-torso follow-through lean (cozy & weighty, zero wild spinning!)
-            if (upperChestBone != null)
-            {
-                float torsoPitch = Mathf.Clamp(swingAngle * 0.16f - chopAimPitchDeg * 0.22f, -18f, 20f) * chopBlendWeight;
-                float torsoYaw = (chopVariantRoll * 0.6f) * chopBlendWeight;
-                upperChestBone.rotation = Quaternion.AngleAxis(torsoPitch, charRight)
-                    * Quaternion.AngleAxis(torsoYaw, charUp)
-                    * upperChestBone.rotation;
-            }
+            pickaxeRoot.position = currentWorldPos;
+            pickaxeRoot.rotation = currentWorldRot;
         }
 
         private void UpdateAimHighlight()
@@ -427,16 +420,14 @@ namespace MagicGame.Mining
             hasAimCell = false;
             currentAimCell = new Vector2Int(-1, -1);
 
-            // First check exact hovered cell if within reach
             Vector2Int directCell = grid.WorldToCell(currentAimWorld);
-            if (grid.IsSolid(directCell.x, directCell.y) && Vector3.Distance(origin, grid.CellToWorldCenter(directCell.x, directCell.y)) <= mineReach + 0.65f)
+            if (grid.IsSolid(directCell.x, directCell.y) && Vector3.Distance(origin, grid.CellToWorldCenter(directCell.x, directCell.y)) <= mineReach + 0.7f)
             {
                 currentAimCell = directCell;
                 hasAimCell = true;
             }
             else
             {
-                // Otherwise march cleanly along aim ray to snap onto the closest solid mine block!
                 for (float d = 0.55f; d <= maxDist + 0.35f; d += 0.35f)
                 {
                     Vector2Int c = grid.WorldToCell(origin + dir * d);
@@ -463,7 +454,7 @@ namespace MagicGame.Mining
             }
         }
 
-        private void StartPickaxeChop()
+        private void StartFloatingPickaxeChop()
         {
             MiningProgressionManager prog = MiningProgressionManager.Instance;
             int tier = prog != null ? prog.PickaxeTier : 1;
@@ -476,29 +467,29 @@ namespace MagicGame.Mining
             Vector3 origin = transform.position + Vector3.up * 0.95f;
             Vector3 aimPos = hasAimCell && MineWorldGrid.Instance != null
                 ? MineWorldGrid.Instance.CellToWorldCenter(currentAimCell.x, currentAimCell.y)
-                : currentAimWorld;
+                : origin + Vector3.ClampMagnitude(currentAimWorld - origin, 2.8f);
 
             Vector3 dir = aimPos - origin;
             dir.z = 0f;
-            if (dir.sqrMagnitude < 0.01f) dir = Vector3.right;
+            if (dir.sqrMagnitude < 0.01f) dir = Vector3.right * facingSign;
             else dir.Normalize();
 
-            if (controller != null && Mathf.Abs(dir.x) > 0.12f)
-                controller.SetFacingDirection(dir.x);
+            if (Mathf.Abs(dir.x) > 0.14f)
+            {
+                facingSign = dir.x > 0f ? 1f : -1f;
+                if (controller != null) controller.SetFacingDirection(dir.x);
+            }
 
-            // Every 4th swing triggers a Seismic Shockwave Blast once Swing Speed Lv 2+ is unlocked!
             seismicSwingCounter++;
             bool isSeismicFinisher = seismicUnlocked && (seismicSwingCounter % 4 == 0);
 
-            // Start smooth 3-phase chop animation synchronized to exact swing interval!
             chopAnimElapsed = 0f;
             chopAnimDuration = Mathf.Max(0.14f, interval * 0.96f);
-            chopAimPitchDeg = Mathf.Clamp(Mathf.Atan2(dir.y, Mathf.Max(0.25f, Mathf.Abs(dir.x))) * Mathf.Rad2Deg, -62f, 62f);
-            chopVariantRoll = (swingAlternateFlip ? 1f : -1f) * Random.Range(5f, 13f);
             chopIsHeavy = isSeismicFinisher;
+            chopTargetWorld = aimPos;
+            chopAimDir = dir;
 
             pendingImpactTriggered = false;
-            pendingAimDir = dir;
             pendingAimCell = currentAimCell;
             pendingHasAimCell = hasAimCell;
             pendingIsSeismic = isSeismicFinisher;
@@ -518,20 +509,20 @@ namespace MagicGame.Mining
             bool isSeismicFinisher = pendingIsSeismic;
 
             Vector3 origin = transform.position + Vector3.up * 0.95f;
-            Vector3 dir = pendingAimDir.sqrMagnitude > 0.01f ? pendingAimDir : Vector3.right;
+            Vector3 dir = chopAimDir.sqrMagnitude > 0.01f ? chopAimDir : Vector3.right;
             Color accent = MiningProgressionManager.GetPickaxeAccentColor(tier);
 
             bool hitAnything = false;
 
-            // 1. Check Cave Vault Guardians (Pickaxe doubles seamlessly as melee defense!)
-            if (HitNearbyGuardians(origin, dir, Mathf.Max(1, Mathf.RoundToInt(1 + (tier - 1) * 0.7f)), isSeismicFinisher))
+            // 1. Check Cave Vault Guardians
+            if (HitNearbyGuardians(chopTargetWorld, dir, Mathf.Max(1, Mathf.RoundToInt(1 + (tier - 1) * 0.7f)), isSeismicFinisher))
                 hitAnything = true;
 
-            // 2. Check Giant Crystal Geodes along swing arc!
-            if (HitNearbyGeodes(origin, dir, baseDmg * (isSeismicFinisher ? 1.65f : 1.0f)))
+            // 2. Check Giant Crystal Geodes
+            if (HitNearbyGeodes(chopTargetWorld, dir, baseDmg * (isSeismicFinisher ? 1.65f : 1.0f)))
                 hitAnything = true;
 
-            // 3. Damage targeted block in MineWorldGrid (ZERO camera shake on normal mining!)
+            // 3. Damage targeted block in MineWorldGrid (ZERO camera shake!)
             MineWorldGrid grid = MineWorldGrid.Instance;
             Vector2Int targetCell = hasAimCell ? currentAimCell : pendingAimCell;
             bool hasTarget = hasAimCell || pendingHasAimCell;
@@ -555,7 +546,6 @@ namespace MagicGame.Mining
                     else
                         AnimeAudioManager.PlayRockHit(wasOre ? 0.85f : 0.4f);
 
-                    // High-tier Pickaxe AoE splash OR Seismic 4th-hit Blast!
                     float aoeRadius = isSeismicFinisher ? (prog != null ? prog.SeismicRadius : 2.1f) : splashRad;
                     if (aoeRadius > 0.2f)
                     {
@@ -574,13 +564,13 @@ namespace MagicGame.Mining
             }
             else if (isSeismicFinisher && !hitAnything)
             {
-                TriggerSeismicShockwaveFX(origin + dir * 2.0f, dir, 2.2f, accent);
+                TriggerSeismicShockwaveFX(chopTargetWorld, dir, 2.2f, accent);
             }
         }
 
-        private bool HitNearbyGuardians(Vector3 origin, Vector3 dir, int damage, bool isSeismic)
+        private bool HitNearbyGuardians(Vector3 strikeCenter, Vector3 dir, int damage, bool isSeismic)
         {
-            Collider[] cols = Physics.OverlapSphere(origin + dir * 1.45f, guardianHitRange * 0.65f, ~0, QueryTriggerInteraction.Ignore);
+            Collider[] cols = Physics.OverlapSphere(strikeCenter, guardianHitRange * 0.58f, ~0, QueryTriggerInteraction.Ignore);
             bool hit = false;
             var struck = new System.Collections.Generic.HashSet<EnemyBaseAI>();
 
@@ -590,17 +580,16 @@ namespace MagicGame.Mining
                 if (enemy == null || enemy.IsDead || struck.Contains(enemy)) continue;
                 struck.Add(enemy);
 
-                enemy.TakeMeleeHit(damage, dir, isSeismic ? 14f : 8.5f, isSeismic ? 6.5f : 3.2f, canBreakShield: isSeismic, isHeavyFinisher: isSeismic, isGreatsword: isSeismic);
+                enemy.TakeMeleeHit(damage, dir, isSeismic ? 12f : 7.5f, isSeismic ? 5.5f : 2.8f, canBreakShield: isSeismic, isHeavyFinisher: isSeismic, isGreatsword: isSeismic);
                 AnimeAudioManager.PlayRockHit(0.95f);
-                if (smoothCam != null) smoothCam.TriggerSlashImpact(dir, isSeismic ? 0.36f : 0.20f);
                 hit = true;
             }
             return hit;
         }
 
-        private bool HitNearbyGeodes(Vector3 origin, Vector3 dir, float damage)
+        private bool HitNearbyGeodes(Vector3 strikeCenter, Vector3 dir, float damage)
         {
-            Collider[] cols = Physics.OverlapSphere(origin + dir * 1.8f, 1.55f, ~0, QueryTriggerInteraction.Ignore);
+            Collider[] cols = Physics.OverlapSphere(strikeCenter, 1.55f, ~0, QueryTriggerInteraction.Ignore);
             bool hit = false;
             var struck = new System.Collections.Generic.HashSet<GiantCrystalGeode>();
 
@@ -610,7 +599,7 @@ namespace MagicGame.Mining
                 if (geode == null || geode.IsBroken || struck.Contains(geode)) continue;
                 struck.Add(geode);
 
-                bool shattered = geode.ApplyPickaxeDamage(damage, cols[i].ClosestPoint(origin));
+                bool shattered = geode.ApplyPickaxeDamage(damage, cols[i].ClosestPoint(strikeCenter));
                 if (!shattered) AnimeAudioManager.PlayRockHit(1.0f);
                 hit = true;
             }
@@ -622,7 +611,6 @@ namespace MagicGame.Mining
             AnimeVFXLibrary.SpawnImpactFlare(pos + Vector3.back * 0.4f, new Color(5.5f, 3.8f, 1.0f, 1f), accent * 3.2f, radius * 1.35f, 0.28f, withDistortionRing: true);
             AnimeVFXLibrary.SpawnFlashLight(pos + Vector3.back * 0.6f, accent, 10f, radius * 4f, 0.22f);
 
-            // If near the sunny surface, shake meadow grass, trees, AND ripple the sky clouds!
             if (pos.y > -5f)
             {
                 AnimeVFXLibrary.TriggerGrassWave(pos, 0.5f, radius * 4.5f, 0.45f, 1.85f, 3.6f, Mathf.Sign(dir.x));
