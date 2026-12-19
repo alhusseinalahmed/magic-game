@@ -29,6 +29,8 @@ namespace MagicGame.Mining
         private Material crystalMat;
         private Light beaconLight;
         private float interactCooldown;
+        private bool lastGlowActive;
+        private bool glowInitialized;
 
         public static ArcaneWaystone Spawn(Vector3 worldPos, string name, int depthM, bool surfacePad, Transform parent)
         {
@@ -125,6 +127,10 @@ namespace MagicGame.Mining
         private void RefreshGlowState()
         {
             bool active = isSurfaceReturnPad ? GetDeepestUnlockedUnderground() != null : isUnlocked;
+            if (glowInitialized && active == lastGlowActive) return;
+            glowInitialized = true;
+            lastGlowActive = active;
+
             Color col = active ? new Color(0.24f, 0.95f, 1.0f) : new Color(0.40f, 0.44f, 0.55f);
             if (crystalMat != null)
             {

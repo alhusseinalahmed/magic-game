@@ -311,12 +311,16 @@ public class AardSpell : SpellBase
         if (animeJuice != null)
             animeJuice.TriggerAardCast(origin + aimDir3D * 3f);
 
+        int solidWallMask = LayerMask.GetMask("Ground");
+        if (solidWallMask == 0) solidWallMask = 1 << 7;
+
         foreach (Collider col in hits)
         {
             if (col.transform.root == transform.root)
                 continue;
 
-            Vector3 toTarget = col.bounds.center - origin;
+            Vector3 targetCenter = col.bounds.center;
+            Vector3 toTarget = targetCenter - origin;
             Vector2 toTarget2D = new Vector2(toTarget.x, toTarget.y);
             float dist = toTarget2D.magnitude;
 
@@ -325,6 +329,15 @@ public class AardSpell : SpellBase
             bool inCone = angle <= halfAngle || dist <= 2.0f;
             if (!inCone)
                 continue;
+
+            // Aard NEVER penetrates through solid rock blocks or walls!
+            Vector3 lineStart = new Vector3(origin.x, origin.y, 0f);
+            Vector3 lineEnd = new Vector3(targetCenter.x, targetCenter.y, 0f);
+            if (dist > 1.0f && Physics.Linecast(lineStart, lineEnd, out RaycastHit blockHit, solidWallMask, QueryTriggerInteraction.Ignore))
+            {
+                if (blockHit.collider != col && blockHit.transform.root != col.transform.root)
+                    continue;
+            }
 
             ArcaneProjectile proj = col.GetComponentInParent<ArcaneProjectile>();
             if (proj != null)
@@ -348,24 +361,19 @@ public class AardSpell : SpellBase
             ApplyTelekineticImpulse(rb, aimDir3D, dist);
         }
 
-        // 1b. Shock-Vacuum Pulse: pull ALL nearby loose OrePickups straight into the player + shatter soft rock ahead!
+        // 1b. Shock-Vacuum Pulse: pull loose OrePickups with clear line-of-sight (blocked by solid rock walls!)
         var activeOres = MagicGame.Mining.OrePickup.ActivePickups;
+        Vector3 vacStart = new Vector3(origin.x, origin.y, 0f);
         for (int i = 0; i < activeOres.Count; i++)
         {
             var ore = activeOres[i];
             if (ore == null) continue;
-            if (Vector3.Distance(origin, ore.transform.position) <= blastRange)
+            Vector3 orePos = new Vector3(ore.transform.position.x, ore.transform.position.y, 0f);
+            if (Vector3.Distance(vacStart, orePos) <= blastRange
+                && !Physics.Linecast(vacStart, orePos, solidWallMask, QueryTriggerInteraction.Ignore))
+            {
                 ore.TriggerVacuumPull(36f);
-        }
-
-        if (MagicGame.Mining.MineWorldGrid.Instance != null)
-        {
-            var prog = MagicGame.Mining.MiningProgressionManager.Instance;
-            int tier = prog != null ? prog.PickaxeTier : 1;
-            float dmg = (prog != null ? prog.PickaxeDamage : 16f) * 1.15f;
-            int blasted = MagicGame.Mining.MineWorldGrid.Instance.DamageBlocksInRadius(origin + aimDir3D * 2.2f, 2.0f, dmg, tier);
-            if (blasted > 0)
-                AnimeAudioManager.PlayBlockBreak(isOre: false);
+            }
         }
 
         // 2. Spawn expanding air-warp crescent shockwaves, origin flare, flash light, wind streaks & grass tsunami!

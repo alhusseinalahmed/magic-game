@@ -26,6 +26,7 @@ namespace MagicGame.Mining
         private float spinSpeed;
         private float bobSeed;
         private bool isBeingVacuumed;
+        private bool isResting;
         private float vacuumSpeed = 24f;
         private Transform playerTransform;
         private float fullBagWarningCooldown;
@@ -81,6 +82,7 @@ namespace MagicGame.Mining
         public void TriggerVacuumPull(float speed = 30f)
         {
             isBeingVacuumed = true;
+            isResting = false;
             vacuumSpeed = Mathf.Max(vacuumSpeed, speed);
         }
 
@@ -134,7 +136,17 @@ namespace MagicGame.Mining
                 }
             }
 
-            // Simple crisp 2.5D bounce physics against ground/blocks (no heavy Rigidbody overhead per gem!)
+            // Skip expensive per-frame raycast once gem has settled peacefully on cavern floor!
+            if (isResting)
+            {
+                Vector3 rp = transform.position;
+                rp.y += Mathf.Sin(Time.time * 4.5f + bobSeed) * 0.0018f;
+                transform.position = rp;
+                if (spawnAge > 120f) Destroy(gameObject);
+                return;
+            }
+
+            // Simple crisp 2.5D bounce physics against ground/blocks
             velocity.y -= 24f * dt;
             Vector3 nextPos = transform.position + velocity * dt;
             nextPos.z = 0f;
@@ -143,18 +155,20 @@ namespace MagicGame.Mining
             if (velocity.y < 0f && Physics.Raycast(transform.position + Vector3.up * 0.15f, Vector3.down, out RaycastHit hit, Mathf.Abs(velocity.y * dt) + 0.34f, ~LayerMask.GetMask("Ignore Raycast", "Player")))
             {
                 nextPos.y = hit.point.y + 0.22f;
-                velocity.y = Mathf.Abs(velocity.y) > 3.2f ? -velocity.y * 0.36f : 0f;
-                velocity.x *= 0.72f;
+                if (Mathf.Abs(velocity.y) > 3.2f)
+                {
+                    velocity.y = -velocity.y * 0.36f;
+                    velocity.x *= 0.72f;
+                }
+                else
+                {
+                    velocity = Vector3.zero;
+                    isResting = true;
+                }
             }
             else
             {
                 velocity.x *= (1f - 1.5f * dt);
-            }
-
-            // Gentle hover shimmer once resting
-            if (Mathf.Abs(velocity.y) < 0.05f && Mathf.Abs(velocity.x) < 0.15f)
-            {
-                nextPos.y += Mathf.Sin(Time.time * 4.5f + bobSeed) * 0.0025f;
             }
 
             transform.position = nextPos;

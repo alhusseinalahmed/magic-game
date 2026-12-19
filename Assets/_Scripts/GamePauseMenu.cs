@@ -298,25 +298,25 @@ public partial class GamePauseMenu : MonoBehaviour
 
         // Right Column: Mining & Arcane Tools
         GUI.Label(new Rect(rightX, colTopY, colW, 24f), "MINING & ARCANE TOOLS", sectionStyle);
-        DrawControlRow(rightX, colTopY + 30f, colW, "Hold Left-Click", "Swing Upgradeable Pickaxe (4th Hit = Seismic!)");
-        DrawControlRow(rightX, colTopY + 58f, colW, "1 + Hold RMB", "Geode Cleave (Slice Giant Geodes for 2x-5x Gems!)");
-        DrawControlRow(rightX, colTopY + 86f, colW, "2 + Hold RMB", "Shock-Vacuum (Pull Gems, Blast Rock & Shields)");
-        DrawControlRow(rightX, colTopY + 114f, colW, "E / B (Surface)", "Open Upgrade Forge (Buy Pick, Wings, Bag & More)");
+        DrawControlRow(rightX, colTopY + 30f, colW, "Hold Left-Click", "Magic Pickaxe (Collects Ore — Cannot Harm Zombies)");
+        DrawControlRow(rightX, colTopY + 58f, colW, "1 + Hold RMB", "Cleave (Slays Zombies, 2x-5x Geodes, Ruins Block Ore)");
+        DrawControlRow(rightX, colTopY + 86f, colW, "2 + Hold RMB", "Aard Vacuum (Pull Gems & Break Shields; Blocked by Rock)");
+        DrawControlRow(rightX, colTopY + 114f, colW, "E / B (Surface)", "Open Upgrade Forge / Use Arcane Waystones [E]");
         DrawControlRow(rightX, colTopY + 142f, colW, "T  /  R", "Recall Warp to Surface (Unlockable) / Respawn");
         DrawControlRow(rightX, colTopY + 170f, colW, "Esc / P", "Pause / Resume Game");
 
-        // Bottom Combat & Style Features Box
+        // Bottom Mining & Combat Synergies Box
         float footY = colTopY + 224f;
         float footH = panelH - (footY - py) - 20f;
         GUI.color = new Color(1f, 0.72f, 0.25f, 0.08f);
         GUI.DrawTexture(new Rect(px + 26f, footY, panelW - 52f, footH), whiteTex);
         GUI.color = Color.white;
 
-        GUI.Label(new Rect(px + 38f, footY + 6f, panelW - 76f, 22f), "COMBAT & STYLE SYNERGIES", sectionStyle);
+        GUI.Label(new Rect(px + 38f, footY + 6f, panelW - 76f, 22f), "MINING & VAULT GUARDIAN TIPS", sectionStyle);
         string tips =
-            "• Runic Shielded Golems block Cleave — shatter their barrier with Aard, Rocket Ground-Slam, or a Deflected Bolt.\n" +
-            "• Deflect incoming Sentinel bolts with Aard (2x homing kill) or slice them mid-air with Cleave for an instant cooldown refresh.\n" +
-            "• Every kill refills 100% Flight Mana! Chain Aerial Cleaves & Multi-Kills to climb Style Rank (C → SSS) and restore +1 HP!";
+            "• Use your Levitating Magic Pickaxe to mine ore blocks cleanly — Cleave blasts tunnels fast, but vaporizes ores inside normal blocks!\n" +
+            "• Slice Giant Crystal Geodes with Cleave for massive 2x-5x Jackpot Gem Fountains, and use Cleave to slay Vault Zombies (Pickaxe cannot hurt them).\n" +
+            "• Armored Crypt Brutes block Cleave until you shatter their Runic Shield with Aard [2 + RMB] or Meteor Drill [S in Air]!";
         GUI.Label(new Rect(px + 38f, footY + 28f, panelW - 76f, footH - 34f), tips, tipStyle);
     }
 

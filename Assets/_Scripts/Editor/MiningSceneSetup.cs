@@ -118,11 +118,16 @@ public static class MiningSceneSetup
         grid.blockSize = 1.5f;
         grid.originX = -42f;
         grid.topY = 0f;
+        grid.chunkSize = 12;
         grid.shaftMinX = 28;
         grid.shaftMaxX = 31;
+        grid.customMineBlockMaterial = GetOrCreateCozyMineBlockMaterial();
         grid.strikerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Prefabs/Enemies/Enemy_ShadowStriker.prefab");
         grid.casterPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Prefabs/Enemies/Enemy_CrystalSentinel.prefab");
         grid.shieldedHeavyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Prefabs/Enemies/Enemy_RunicGolem.prefab");
+
+        // 8. Place authentic Kenney Fantasy Town & Ultimate Stylized Nature medieval village props!
+        BuildCozyMedievalImportedVillageProps();
 
         var hub = systemsRoot.AddComponent<SurfaceMiningHub>();
         hub.sellPadPos = new Vector3(-2.8f, 0f, 0f);
@@ -189,6 +194,121 @@ public static class MiningSceneSetup
         if (m.HasProperty("_RimStrength")) m.SetFloat("_RimStrength", 0.12f);
         AssetDatabase.CreateAsset(m, matPath);
         return m;
+    }
+
+    /// <summary>
+    /// Creates the world-space hand-painted Cozy Medieval Mine Block material wired directly to
+    /// Quaternius's T_Noise_Terrain, T_UnevenBrick_BaseColor, and T_UnevenBrick_Normal textures!
+    /// </summary>
+    private static Material GetOrCreateCozyMineBlockMaterial()
+    {
+        const string matPath = "Assets/_Environment/MeadowMaterials/CozyMedievalMineBlock.mat";
+        const string texRoot = "Assets/_Models/Quaternius Medieval Village MegaKit/Textures";
+
+        string earthPath = $"{texRoot}/T_Noise_Terrain.png";
+        string stonePath = $"{texRoot}/T_UnevenBrick_BaseColor.png";
+        string normalPath = $"{texRoot}/Normals Godot-Unity/T_UnevenBrick_Normal.png";
+
+        // Ensure normal map is properly imported as NormalMap for crisp 3D stone lighting
+        TextureImporter nImp = AssetImporter.GetAtPath(normalPath) as TextureImporter;
+        if (nImp != null && nImp.textureType != TextureImporterType.NormalMap)
+        {
+            nImp.textureType = TextureImporterType.NormalMap;
+            nImp.SaveAndReimport();
+        }
+
+        Shader shader = Shader.Find("MagicGame/CozyMedievalMineBlock") ?? Shader.Find("MagicGame/StylizedLowPolyToon");
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+        if (mat == null)
+        {
+            mat = new Material(shader);
+            AssetDatabase.CreateAsset(mat, matPath);
+        }
+        else
+        {
+            mat.shader = shader;
+        }
+
+        Texture2D earthTex = AssetDatabase.LoadAssetAtPath<Texture2D>(earthPath);
+        Texture2D stoneTex = AssetDatabase.LoadAssetAtPath<Texture2D>(stonePath);
+        Texture2D bumpTex = AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath);
+
+        if (earthTex != null && mat.HasProperty("_EarthTex")) mat.SetTexture("_EarthTex", earthTex);
+        if (stoneTex != null && mat.HasProperty("_StoneTex")) mat.SetTexture("_StoneTex", stoneTex);
+        if (bumpTex != null && mat.HasProperty("_BumpMap")) mat.SetTexture("_BumpMap", bumpTex);
+        if (mat.HasProperty("_TexScale")) mat.SetFloat("_TexScale", 0.28f);
+        if (mat.HasProperty("_TexContrast")) mat.SetFloat("_TexContrast", 0.82f);
+        if (mat.HasProperty("_BumpStrength")) mat.SetFloat("_BumpStrength", 0.72f);
+
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
+
+    /// <summary>
+    /// Dresses the sunlit Surface Mining Hub with authentic CC0 Kenney Fantasy Town & Ultimate Stylized Nature models
+    /// (medieval market stall, wooden ore cart, stone chimney, timber fences, stylized boulders, blooming bushes & trees!).
+    /// </summary>
+    private static void BuildCozyMedievalImportedVillageProps()
+    {
+        GameObject envRoot = GameObject.Find("SmallMagicMeadow_Env");
+        if (envRoot == null) return;
+
+        Transform existing = envRoot.transform.Find("08_CozyMedieval_ImportedProps");
+        if (existing != null) Object.DestroyImmediate(existing.gameObject);
+
+        GameObject root = new GameObject("08_CozyMedieval_ImportedProps");
+        root.transform.SetParent(envRoot.transform, false);
+
+        const string kenney = "Assets/_Models/kenney_fantasy_town/kenney_fantasy-town-kit_2.0/Models/FBX format";
+        const string nature = "Assets/_Models/Ultimate Stylized Nature/Ultimate Stylized Nature - May 2022/FBX";
+
+        // 1. Cozy Kenney Ore Cart right at the Auto-Sell Pad!
+        PlaceModel(root.transform, $"{kenney}/cart-high.fbx", "Kenney_OreCart", new Vector3(-2.8f, 0.16f, 1.35f), Quaternion.Euler(0f, 165f, 0f), 1.35f);
+
+        // 2. Cozy Kenney Red Market Stall beside the Forge (acts as the village trading booth!)
+        PlaceModel(root.transform, $"{kenney}/stall-red.fbx", "Kenney_ForgeMarketStall", new Vector3(-13.0f, 0f, 2.3f), Quaternion.Euler(0f, 12f, 0f), 1.75f);
+        PlaceModel(root.transform, $"{kenney}/stall-green.fbx", "Kenney_SupplyStall", new Vector3(11.4f, 0f, 2.5f), Quaternion.Euler(0f, -15f, 0f), 1.65f);
+
+        // 3. Cozy Kenney Wooden Fences & Gate along the meadow lane
+        for (int i = 0; i < 4; i++)
+            PlaceModel(root.transform, $"{kenney}/fence.fbx", $"Kenney_FenceWest_{i}", new Vector3(-20.5f + i * 2.1f, 0f, 2.7f), Quaternion.identity, 2.1f);
+        PlaceModel(root.transform, $"{kenney}/fence-gate.fbx", "Kenney_FenceGate", new Vector3(-10.8f, 0f, 2.95f), Quaternion.identity, 2.0f);
+        for (int i = 0; i < 3; i++)
+            PlaceModel(root.transform, $"{kenney}/fence.fbx", $"Kenney_FenceEast_{i}", new Vector3(14.5f + i * 2.1f, 0f, 2.8f), Quaternion.identity, 2.1f);
+
+        // 4. Cozy Kenney Streetlamps (grounded cleanly at Y = 0!) & Stylized Boulders flanking the Mine Shaft & Waystone!
+        PlaceModel(root.transform, $"{kenney}/lantern.fbx", "Kenney_StreetLampWest", new Vector3(-5.5f, 0f, 2.35f), Quaternion.identity, 1.85f);
+        PlaceModel(root.transform, $"{kenney}/lantern.fbx", "Kenney_StreetLampEast", new Vector3(10.6f, 0f, 2.35f), Quaternion.identity, 1.85f);
+        PlaceModel(root.transform, $"{kenney}/rock-large.fbx", "Kenney_BoulderL", new Vector3(-1.05f, 0f, 1.85f), Quaternion.Euler(0f, 25f, 0f), 1.35f);
+        PlaceModel(root.transform, $"{kenney}/rock-wide.fbx", "Kenney_BoulderR", new Vector3(6.8f, 0f, 1.95f), Quaternion.Euler(0f, -35f, 0f), 1.45f);
+        PlaceModel(root.transform, $"{kenney}/rock-small.fbx", "Kenney_BoulderWaystone", new Vector3(9.1f, 0f, 1.75f), Quaternion.Euler(0f, 50f, 0f), 1.35f);
+
+        // 5. Lush Ultimate Stylized Nature Blooming Bushes framing the village cleanly (shadow-free for high FPS!)
+        PlaceModel(root.transform, $"{nature}/Bush_Flowers.fbx", "Nature_FlowerBush1", new Vector3(-11.2f, 0f, 2.1f), Quaternion.Euler(0f, 30f, 0f), 0.55f);
+        PlaceModel(root.transform, $"{nature}/Bush_Large_Flowers.fbx", "Nature_FlowerBush2", new Vector3(-5.8f, 0f, 2.5f), Quaternion.Euler(0f, -20f, 0f), 0.48f);
+        PlaceModel(root.transform, $"{nature}/Bush_Flowers.fbx", "Nature_FlowerBush3", new Vector3(9.6f, 0f, 2.2f), Quaternion.Euler(0f, 65f, 0f), 0.55f);
+    }
+
+    private static void PlaceModel(Transform parent, string assetPath, string objName, Vector3 pos, Quaternion rot, float uniformScale)
+    {
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
+        if (prefab == null) return;
+
+        GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+        inst.name = objName;
+        inst.transform.SetParent(parent, false);
+        inst.transform.position = pos;
+        inst.transform.rotation = rot;
+        inst.transform.localScale = Vector3.one * uniformScale;
+
+        // Strip colliders & disable shadow casting on decorative background props for silky-smooth FPS!
+        foreach (Collider c in inst.GetComponentsInChildren<Collider>(true))
+            Object.DestroyImmediate(c);
+        foreach (MeshRenderer r in inst.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        GameObjectUtility.SetStaticEditorFlags(inst, StaticEditorFlags.BatchingStatic);
     }
 
     private static void CreateFloorSlab(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat, int layer)

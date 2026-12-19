@@ -20,7 +20,10 @@ namespace MagicGame.Mining
         public float blockSize = 1.5f;
         public float originX = -42f;
         public float topY = 0f;
-        public int chunkSize = 6;
+        public int chunkSize = 12;
+
+        [Header("Hand-Painted Cozy Medieval Block Material")]
+        public Material customMineBlockMaterial;
 
         [Header("Mine Entrance Shaft (Grid X Columns)")]
         public int shaftMinX = 28; // World X = 0.0
@@ -68,6 +71,9 @@ namespace MagicGame.Mining
         private bool capturedSurfaceAtmo;
 
         private int groundLayer;
+        private readonly List<Light> cullableUndergroundLights = new List<Light>(32);
+        private float lightCullTimer;
+        private Camera mainCamRef;
 
         private class MineChunk
         {
@@ -156,15 +162,18 @@ namespace MagicGame.Mining
 
         private void CreateSharedMaterials()
         {
-            Shader toon = Shader.Find("MagicGame/StylizedLowPolyToon");
-            if (toon == null) toon = Shader.Find("Universal Render Pipeline/Lit");
-            blockToonMat = new Material(toon);
-            if (blockToonMat.HasProperty("_BaseColor")) blockToonMat.SetColor("_BaseColor", Color.white);
-            if (blockToonMat.HasProperty("_ShadowColor")) blockToonMat.SetColor("_ShadowColor", new Color(0.42f, 0.36f, 0.54f, 1f));
-            if (blockToonMat.HasProperty("_HighlightColor")) blockToonMat.SetColor("_HighlightColor", new Color(1.0f, 0.96f, 0.88f, 1f));
-            if (blockToonMat.HasProperty("_RimColor")) blockToonMat.SetColor("_RimColor", new Color(0.85f, 0.72f, 0.50f, 1f));
-            if (blockToonMat.HasProperty("_RimStrength")) blockToonMat.SetFloat("_RimStrength", 0.22f);
-            if (blockToonMat.HasProperty("_WorldGradStrength")) blockToonMat.SetFloat("_WorldGradStrength", 0.16f);
+            if (customMineBlockMaterial != null)
+            {
+                blockToonMat = new Material(customMineBlockMaterial);
+            }
+            else
+            {
+                Shader cozy = Shader.Find("MagicGame/CozyMedievalMineBlock") ?? Shader.Find("MagicGame/StylizedLowPolyToon") ?? Shader.Find("Universal Render Pipeline/Lit");
+                blockToonMat = new Material(cozy);
+                if (blockToonMat.HasProperty("_BaseColor")) blockToonMat.SetColor("_BaseColor", Color.white);
+                if (blockToonMat.HasProperty("_ShadowColor")) blockToonMat.SetColor("_ShadowColor", new Color(0.40f, 0.34f, 0.50f, 1f));
+                if (blockToonMat.HasProperty("_HighlightColor")) blockToonMat.SetColor("_HighlightColor", new Color(1.0f, 0.96f, 0.88f, 1f));
+            }
 
             // Bright vertex-colored glowing ore crystals protruding from ore blocks!
             Shader unlit = Shader.Find("Universal Render Pipeline/Particles/Unlit");
@@ -199,7 +208,34 @@ namespace MagicGame.Mining
         private void Update()
         {
             UpdateUndergroundAtmosphere();
+            UpdateLightDistanceCulling();
             RebuildDirtyChunks();
+        }
+
+        private void UpdateLightDistanceCulling()
+        {
+            lightCullTimer -= Time.unscaledDeltaTime;
+            if (lightCullTimer > 0f) return;
+            lightCullTimer = 0.18f;
+
+            if (mainCamRef == null) mainCamRef = Camera.main;
+            Vector3 refPos = playerTransform != null ? playerTransform.position : (mainCamRef != null ? mainCamRef.transform.position : Vector3.zero);
+            const float cullDistSq = 23f * 23f;
+
+            for (int i = cullableUndergroundLights.Count - 1; i >= 0; i--)
+            {
+                Light l = cullableUndergroundLights[i];
+                if (l == null)
+                {
+                    cullableUndergroundLights.RemoveAt(i);
+                    continue;
+                }
+                Vector3 lp = l.transform.position;
+                float dx = lp.x - refPos.x;
+                float dy = lp.y - refPos.y;
+                bool active = (dx * dx + dy * dy) <= cullDistSq;
+                if (l.enabled != active) l.enabled = active;
+            }
         }
 
         private void UpdateUndergroundAtmosphere()
@@ -398,6 +434,7 @@ namespace MagicGame.Mining
 
         private void ClearExistingMine()
         {
+            cullableUndergroundLights.Clear();
             if (chunksRoot != null)
             {
                 Destroy(chunksRoot);
@@ -536,7 +573,9 @@ namespace MagicGame.Mining
             }
 
             Vector3 floorPos = CellToWorldCenter(cx, cy + 1) + Vector3.down * (blockSize * 0.5f);
-            ArcaneWaystone.Spawn(floorPos, name, depthM, surfacePad: false, specialsRoot.transform);
+            ArcaneWaystone ws = ArcaneWaystone.Spawn(floorPos, name, depthM, surfacePad: false, specialsRoot.transform);
+            Light wl = ws.GetComponentInChildren<Light>(true);
+            if (wl != null) cullableUndergroundLights.Add(wl);
         }
 
         private void DecorateNaturalCavernsWithProps()
@@ -559,9 +598,9 @@ namespace MagicGame.Mining
             }
 
             int props = 0;
-            for (int y = 6; y < gridDepth - 6 && props < 52; y += 2)
+            for (int y = 6; y < gridDepth - 6 && props < 24; y += 3)
             {
-                for (int x = 3; x < gridWidth - 3 && props < 52; x += 3)
+                for (int x = 3; x < gridWidth - 3 && props < 24; x += 4)
                 {
                     if (vaultTile[x, y]) continue;
                     // Hanging stalactite / glowing cave crystal on ceiling of hollow caverns (placed behind at Z = +0.72!)
@@ -621,6 +660,7 @@ namespace MagicGame.Mining
             l.intensity = intensity;
             l.range = range;
             l.shadows = LightShadows.None;
+            cullableUndergroundLights.Add(l);
         }
 
         private void SpawnGeodeAtCell(int x, int y, OreType ore, float hp, int baseYield, float scale, bool megaCore)
@@ -628,6 +668,8 @@ namespace MagicGame.Mining
             Vector3 pos = CellToWorldCenter(x, y);
             GiantCrystalGeode g = GiantCrystalGeode.Spawn(pos, ore, hp, baseYield, scale, megaCore);
             g.transform.SetParent(specialsRoot.transform, true);
+            Light gl = g.GetComponentInChildren<Light>(true);
+            if (gl != null) cullableUndergroundLights.Add(gl);
         }
 
         private void SpawnVaultGuardian(EnemyArchetype type, Vector3 pos)
@@ -783,6 +825,77 @@ namespace MagicGame.Mining
         }
 
         /// <summary>
+        /// Cleave slices straight through normal blocks (except Bedrock), vaporizing & ruining any ores inside (ZERO ore drops!).
+        /// Creates a fun strategic choice: Cleave for fast emergency tunneling vs. Pickaxe for collecting ore!
+        /// </summary>
+        public int CleaveBlocksAlongLine(Vector3 startWorld, Vector3 endWorld, float slashHalfThickness)
+        {
+            Vector3 delta = endWorld - startWorld;
+            delta.z = 0f;
+            float len = delta.magnitude;
+            if (len < 0.2f) return 0;
+
+            Vector3 dir = delta / len;
+            int steps = Mathf.Max(2, Mathf.CeilToInt(len / 0.45f));
+            var hitCells = new HashSet<Vector2Int>();
+
+            for (int i = 0; i <= steps; i++)
+            {
+                Vector3 sample = startWorld + dir * (len * (i / (float)steps));
+                Vector2Int c = WorldToCell(sample);
+                for (int oy = -1; oy <= 1; oy++)
+                {
+                    for (int ox = -1; ox <= 1; ox++)
+                    {
+                        int gx = c.x + ox;
+                        int gy = c.y + oy;
+                        if (!InBounds(gx, gy) || blocks[gx, gy] == MineBlockType.Empty) continue;
+                        Vector3 cellCenter = CellToWorldCenter(gx, gy);
+                        // Distance from cell center to line segment
+                        float proj = Mathf.Clamp(Vector3.Dot(cellCenter - startWorld, dir), 0f, len);
+                        Vector3 closest = startWorld + dir * proj;
+                        float dist2D = Vector2.Distance(new Vector2(cellCenter.x, cellCenter.y), new Vector2(closest.x, closest.y));
+                        if (dist2D <= blockSize * 0.52f + slashHalfThickness)
+                            hitCells.Add(new Vector2Int(gx, gy));
+                    }
+                }
+            }
+
+            int destroyed = 0;
+            int ruinedOres = 0;
+            Vector3 lastRuinedOrePos = Vector3.zero;
+
+            foreach (Vector2Int cell in hitCells)
+            {
+                MineBlockType type = blocks[cell.x, cell.y];
+                BlockDefinition def = MiningCatalog.GetBlock(type);
+                if (def.indestructible) continue;
+
+                bool wasOre = MiningCatalog.IsOreBlock(type);
+                blocks[cell.x, cell.y] = MineBlockType.Empty;
+                blockHp[cell.x, cell.y] = 0f;
+                MarkChunkAndNeighborsDirty(cell.x, cell.y);
+                destroyed++;
+
+                Vector3 center = CellToWorldCenter(cell.x, cell.y);
+                if (wasOre)
+                {
+                    ruinedOres++;
+                    lastRuinedOrePos = center;
+                }
+
+                // Scorched charred rubble chunks (capped so big Cleaves stay silky smooth!)
+                if (destroyed <= 10)
+                    BlockDebrisFX.SpawnBlockShatter(center, dir, new Color(0.24f, 0.16f, 0.14f), def.sideColor * 0.55f, isOre: false);
+            }
+
+            if (ruinedOres > 0)
+                MiningHUDAndShopUI.SpawnFloatingText(lastRuinedOrePos + Vector3.up * 0.6f, $"CLEAVE RUINED {ruinedOres} ORE!", new Color(1f, 0.45f, 0.18f), 1.25f);
+
+            return destroyed;
+        }
+
+        /// <summary>
         /// Blasts a circular cluster of blocks (Seismic Pickaxe Strike or Meteor Drill impact!).
         /// Returns count of blocks broken.
         /// </summary>
@@ -857,6 +970,7 @@ namespace MagicGame.Mining
             mr.receiveShadows = true;
 
             MeshCollider mc = go.AddComponent<MeshCollider>();
+            mc.cookingOptions = MeshColliderCookingOptions.None;
 
             return new MineChunk
             {
@@ -967,6 +1081,13 @@ namespace MagicGame.Mining
                     Color frontCol = def.sideColor * shade * damageDarken;
                     Color topCol = def.topColor * shade * damageDarken;
                     Color edgeCol = def.sideColor * 0.84f * shade * damageDarken;
+
+                    // Encode soil-vs-stone hand-painted texture blend in vertex color alpha!
+                    float stoneBlend = (type == MineBlockType.Topsoil || type == MineBlockType.Dirt || type == MineBlockType.CopperOre) ? 0.12f
+                        : ((type == MineBlockType.ClayStone || type == MineBlockType.MossRock || type == MineBlockType.IronOre) ? 0.62f : 1.0f);
+                    frontCol.a = stoneBlend;
+                    topCol.a = stoneBlend;
+                    edgeCol.a = stoneBlend;
 
                     // Sculpted 3D faceted low-poly rock/earth relief (organic angled bevels & real normals so blocks look handcrafted, not flat tiles!)
                     EmitSculptedBlockFront(center, half, zFront, frontCol, topCol, x, y, type, shade);

@@ -135,7 +135,8 @@ public class EnemyBaseAI : MonoBehaviour
         if (enemyAnimator != null)
         {
             enemyAnimator.applyRootMotion = false;
-            enemyAnimator.SetInteger("IdleIndex", Random.Range(0, 5));
+            if (enemyAnimator.runtimeAnimatorController != null)
+                enemyAnimator.SetInteger("IdleIndex", Random.Range(0, 5));
         }
         idleSwitchTimer = Random.Range(3.5f, 7.0f);
     }
@@ -267,7 +268,7 @@ public class EnemyBaseAI : MonoBehaviour
 
     private void UpdateZombieAnimator(float dt)
     {
-        if (enemyAnimator == null) return;
+        if (enemyAnimator == null || enemyAnimator.runtimeAnimatorController == null || !enemyAnimator.isActiveAndEnabled) return;
 
         bool lockedInAction = state == AIState.Windup || state == AIState.Attacking || state == AIState.Recover || state == AIState.Stunned;
         float absVx = (rb != null && !lockedInAction) ? Mathf.Abs(rb.linearVelocity.x) : 0f;
@@ -300,7 +301,7 @@ public class EnemyBaseAI : MonoBehaviour
 
     private void TriggerRandomZombieAttackAnim()
     {
-        if (enemyAnimator == null) return;
+        if (enemyAnimator == null || enemyAnimator.runtimeAnimatorController == null) return;
         int idx = Random.Range(0, 4);
         if (idx == lastAttackAnimIdx) idx = (idx + 1) % 4;
         lastAttackAnimIdx = idx;
@@ -310,7 +311,7 @@ public class EnemyBaseAI : MonoBehaviour
 
     private void TriggerRandomZombieHitAnim()
     {
-        if (enemyAnimator == null) return;
+        if (enemyAnimator == null || enemyAnimator.runtimeAnimatorController == null) return;
         int idx = Random.Range(0, 2);
         if (idx == lastHitAnimIdx) idx = (idx + 1) % 2;
         lastHitAnimIdx = idx;

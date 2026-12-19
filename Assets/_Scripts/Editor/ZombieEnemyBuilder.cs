@@ -35,8 +35,10 @@ public static class ZombieEnemyBuilder
             return;
         }
 
-        // 2. Build ZombieEnemy.controller with randomized Idle (5), Attack (4), Hit (2), Walk/Run, Wake!
+        // 2. Build ZombieEnemy.controller, flush to disk, and reload persisted asset BEFORE binding to prefabs!
         AnimatorController ctrl = BuildZombieAnimatorController(yakuAvatar);
+        AssetDatabase.SaveAssets();
+        ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
 
         // 3. Generate stylized tinted URP materials for the 3 Vault Guardian archetypes
         Material shieldMat = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/Mat_AnimeShieldBarrier.mat");

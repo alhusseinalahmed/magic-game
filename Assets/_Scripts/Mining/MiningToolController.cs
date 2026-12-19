@@ -570,21 +570,18 @@ namespace MagicGame.Mining
 
         private bool HitNearbyGuardians(Vector3 strikeCenter, Vector3 dir, int damage, bool isSeismic)
         {
-            Collider[] cols = Physics.OverlapSphere(strikeCenter, guardianHitRange * 0.58f, ~0, QueryTriggerInteraction.Ignore);
-            bool hit = false;
-            var struck = new System.Collections.Generic.HashSet<EnemyBaseAI>();
-
+            // Pickaxe does NOT damage Zombies — ONLY Cleave [RMB] can slay Vault Guardians!
+            Collider[] cols = Physics.OverlapSphere(strikeCenter, guardianHitRange * 0.55f, ~0, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < cols.Length; i++)
             {
                 EnemyBaseAI enemy = cols[i].GetComponentInParent<EnemyBaseAI>();
-                if (enemy == null || enemy.IsDead || struck.Contains(enemy)) continue;
-                struck.Add(enemy);
+                if (enemy == null || enemy.IsDead) continue;
 
-                enemy.TakeMeleeHit(damage, dir, isSeismic ? 12f : 7.5f, isSeismic ? 5.5f : 2.8f, canBreakShield: isSeismic, isHeavyFinisher: isSeismic, isGreatsword: isSeismic);
-                AnimeAudioManager.PlayRockHit(0.95f);
-                hit = true;
+                AnimeAudioManager.PlayShieldClang();
+                MiningHUDAndShopUI.SpawnFloatingText(enemy.transform.position + Vector3.up * 2.1f, "USE CLEAVE [RMB]!", new Color(1f, 0.52f, 0.18f), 0.9f);
+                return true;
             }
-            return hit;
+            return false;
         }
 
         private bool HitNearbyGeodes(Vector3 strikeCenter, Vector3 dir, float damage)

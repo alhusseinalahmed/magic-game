@@ -162,17 +162,11 @@ namespace MagicGame.Mining
             sellRoot.transform.SetParent(root.transform, false);
             sellRoot.transform.position = sellPadPos;
 
-            // Stepped cobblestone & timber trading pad
+            // Stepped cobblestone trading pad (Kenney wooden ore cart stands cleanly behind it!)
             MakePart(sellRoot.transform, PrimitiveType.Cube, "CobbleBase", new Vector3(0f, 0.08f, 0.15f), new Vector3(3.3f, 0.18f, 2.9f), cobbleMat);
             MakePart(sellRoot.transform, PrimitiveType.Cube, "GoldRunePlate", new Vector3(0f, 0.19f, 0.10f), new Vector3(2.35f, 0.05f, 2.1f), goldMat);
-            // Medieval Wooden Ore Hopper Cart in back (Z = +1.15)
-            MakePart(sellRoot.transform, PrimitiveType.Cube, "CartBox", new Vector3(0f, 0.62f, 1.18f), new Vector3(1.55f, 0.82f, 0.95f), oakWoodMat);
-            MakePart(sellRoot.transform, PrimitiveType.Cube, "CartTrimL", new Vector3(-0.76f, 0.62f, 1.18f), new Vector3(0.08f, 0.86f, 1.0f), ironMat);
-            MakePart(sellRoot.transform, PrimitiveType.Cube, "CartTrimR", new Vector3(0.76f, 0.62f, 1.18f), new Vector3(0.08f, 0.86f, 1.0f), ironMat);
-            MakePart(sellRoot.transform, PrimitiveType.Cylinder, "CartWheelL", new Vector3(-0.52f, 0.24f, 0.72f), new Vector3(0.42f, 0.08f, 0.42f), darkTimberMat).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            MakePart(sellRoot.transform, PrimitiveType.Cylinder, "CartWheelR", new Vector3(0.52f, 0.24f, 0.72f), new Vector3(0.42f, 0.08f, 0.42f), darkTimberMat).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
 
-            GameObject crystal = MakePart(sellRoot.transform, PrimitiveType.Cube, "HopperCrystal", new Vector3(0f, 1.45f, 0.95f), new Vector3(0.52f, 0.52f, 0.52f), goldMat);
+            GameObject crystal = MakePart(sellRoot.transform, PrimitiveType.Cube, "HopperCrystal", new Vector3(0f, 1.55f, 0.95f), new Vector3(0.48f, 0.48f, 0.48f), goldMat);
             crystal.transform.localRotation = Quaternion.Euler(45f, 45f, 45f);
             hopperCrystal = crystal.transform;
 
@@ -264,13 +258,7 @@ namespace MagicGame.Mining
             // 4. SURFACE RETURN WAYSTONE right beside the Mine Entrance (X = +7.8, Y = 0)
             ArcaneWaystone.Spawn(new Vector3(7.8f, 0f, 0f), "Surface Hub", 0, surfacePad: true, root.transform);
 
-            // 5. COZY MEDIEVAL VILLAGE FENCING & LAMPPOSTS along the sunny background road (Z = +2.6)
-            BuildWoodenFenceRun(root.transform, new Vector3(-16.5f, 0f, 2.6f), 5, oakWoodMat, darkTimberMat);
-            BuildWoodenFenceRun(root.transform, new Vector3(9.5f, 0f, 2.6f), 4, oakWoodMat, darkTimberMat);
-            BuildMedievalLamppost(root.transform, new Vector3(-5.5f, 0f, 2.4f), darkTimberMat, emberMat);
-            BuildMedievalLamppost(root.transform, new Vector3(10.8f, 0f, 2.4f), darkTimberMat, emberMat);
-
-            // 6. DISTANT SNOW-CAPPED STYLIZED ALPINE PEAKS (classic cozy medieval vista!)
+            // 5. DISTANT SNOW-CAPPED STYLIZED ALPINE PEAKS (real Kenney stalls, fences, cart & streetlamps live in 08_CozyMedieval_ImportedProps!)
             BuildAlpinePeak(root.transform, new Vector3(-18f, -2f, 44f), 20f, 26f, mountainRockMat, snowPeakMat);
             BuildAlpinePeak(root.transform, new Vector3(6f, -2f, 50f), 24f, 32f, mountainRockMat, snowPeakMat);
             BuildAlpinePeak(root.transform, new Vector3(30f, -2f, 46f), 18f, 23f, mountainRockMat, snowPeakMat);
@@ -417,7 +405,7 @@ namespace MagicGame.Mining
             Destroy(go.GetComponent<Collider>());
             MeshRenderer r = go.GetComponent<MeshRenderer>();
             r.sharedMaterial = mat;
-            r.shadowCastingMode = ShadowCastingMode.On;
+            r.shadowCastingMode = ShadowCastingMode.Off;
             return go;
         }
 

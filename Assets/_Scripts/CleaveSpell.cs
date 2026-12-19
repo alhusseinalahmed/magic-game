@@ -401,6 +401,17 @@ public class CleaveSpell : SpellBase
         int enemiesSliced = 0;
         bool hadExecution = false;
 
+        // Cleave also slices straight through normal mine blocks — BUT ruins any ores inside (zero gem drops)!
+        if (MagicGame.Mining.MineWorldGrid.Instance != null)
+        {
+            int cleavedBlocks = MagicGame.Mining.MineWorldGrid.Instance.CleaveBlocksAlongLine(startWorldPos, endWorldPos, slashThickness * 0.55f);
+            if (cleavedBlocks > 0)
+            {
+                slicedCount += cleavedBlocks;
+                AnimeAudioManager.PlayBlockBreak(isOre: false);
+            }
+        }
+
         foreach (ArcaneProjectile proj in projectilesToSlice)
         {
             if (proj != null && proj.SliceProjectile(slashDir))
