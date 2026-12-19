@@ -417,12 +417,15 @@ public class CleaveSpell : SpellBase
         {
             Vector3 targetCenter = target.TryGetComponent<Collider>(out var c) ? c.bounds.center : target.transform.position;
             EnemyBaseAI enemyAI = target.GetComponent<EnemyBaseAI>();
+            MagicGame.Mining.GiantCrystalGeode geode = target.GetComponent<MagicGame.Mining.GiantCrystalGeode>();
             bool isEnemyTarget = enemyAI != null;
             bool wasStaggeredExecution = isEnemyTarget && enemyAI.IsStunned;
 
             if (MeshSlicer.Slice(target, midPoint, planeNormal))
             {
                 slicedCount++;
+                if (geode != null)
+                    geode.OnCleaved(targetCenter, slashDir);
                 if (isEnemyTarget)
                 {
                     enemiesSliced++;

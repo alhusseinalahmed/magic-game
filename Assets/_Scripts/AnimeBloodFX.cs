@@ -31,10 +31,10 @@ public partial class AnimeBloodFX : MonoBehaviour
                 if (s == null) s = Shader.Find("Universal Render Pipeline/Particles/Unlit");
                 sharedBloodDropMat = new Material(s);
                 if (sharedBloodDropMat.HasProperty("_ShapeMode")) sharedBloodDropMat.SetFloat("_ShapeMode", 1f);
-                if (sharedBloodDropMat.HasProperty("_CoreBoost")) sharedBloodDropMat.SetFloat("_CoreBoost", 0.35f);
+                if (sharedBloodDropMat.HasProperty("_CoreBoost")) sharedBloodDropMat.SetFloat("_CoreBoost", 1.15f);
                 if (sharedBloodDropMat.HasProperty("_SrcBlend")) sharedBloodDropMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-                if (sharedBloodDropMat.HasProperty("_DstBlend")) sharedBloodDropMat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-                if (sharedBloodDropMat.HasProperty("_TintColor")) sharedBloodDropMat.SetColor("_TintColor", new Color(0.88f, 0.05f, 0.08f, 0.96f));
+                if (sharedBloodDropMat.HasProperty("_DstBlend")) sharedBloodDropMat.SetFloat("_DstBlend", (float)BlendMode.One);
+                if (sharedBloodDropMat.HasProperty("_TintColor")) sharedBloodDropMat.SetColor("_TintColor", new Color(0.55f, 0.92f, 1.0f, 0.96f));
             }
             return sharedBloodDropMat;
         }
@@ -60,17 +60,22 @@ public partial class AnimeBloodFX : MonoBehaviour
     }
 
     /// <summary>
-    /// Erupts a crisp anime directional crimson spray & droplet burst along the slash vector.
+    /// Erupts a crisp anime arcane crystal & gem shard burst on impacts/shatters (family-friendly cozy mining polish).
     /// </summary>
     public static void SpawnBloodBurst(Vector3 origin, Vector3 slashDir, float intensity = 1f, bool castDecals = false)
     {
+        SpawnCrystalShardBurst(origin, slashDir, new Color(0.45f, 0.92f, 1f), new Color(1f, 0.82f, 0.35f), intensity);
+    }
+
+    public static void SpawnCrystalShardBurst(Vector3 origin, Vector3 burstDir, Color primaryColor, Color accentColor, float intensity = 1f)
+    {
         var fx = EnsureInstance();
-        Vector3 dir = slashDir;
+        Vector3 dir = burstDir;
         dir.z = 0f;
-        if (dir.sqrMagnitude < 0.01f) dir = Vector3.right;
+        if (dir.sqrMagnitude < 0.01f) dir = Vector3.up;
         else dir.Normalize();
 
-        fx.EmitBloodParticles(origin, dir, intensity);
+        fx.EmitCrystalParticles(origin, dir, primaryColor, accentColor, intensity);
     }
 
     /// <summary>
@@ -82,10 +87,10 @@ public partial class AnimeBloodFX : MonoBehaviour
         fx.EmitWindblownLeaves(origin, slashDir, span, intensity);
     }
 
-    private void EmitBloodParticles(Vector3 origin, Vector3 slashDir, float intensity)
+    private void EmitCrystalParticles(Vector3 origin, Vector3 slashDir, Color primaryColor, Color accentColor, float intensity)
     {
-        // 1. High-velocity stretched arterial ribbons shooting along the slash plane
-        GameObject sprayObj = new GameObject("AnimeBloodSpray");
+        // 1. High-velocity shimmering crystal shards streaking outward
+        GameObject sprayObj = new GameObject("CrystalShardSpray");
         sprayObj.transform.position = origin + Vector3.back * 0.25f;
         sprayObj.transform.rotation = Quaternion.LookRotation(slashDir, Vector3.up);
 
@@ -95,23 +100,20 @@ public partial class AnimeBloodFX : MonoBehaviour
         var main = ps.main;
         main.playOnAwake = false;
         main.loop = false;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(0.24f, 0.56f);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(7.5f * intensity, 19.5f * intensity);
-        main.startSize = new ParticleSystem.MinMaxCurve(0.11f, 0.26f);
-        main.gravityModifier = 1.6f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.22f, 0.52f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(5.5f * intensity, 15.5f * intensity);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.09f, 0.22f);
+        main.gravityModifier = 1.25f;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.startColor = new ParticleSystem.MinMaxGradient(
-            new Color(0.92f, 0.05f, 0.08f, 1f),
-            new Color(0.42f, 0.01f, 0.02f, 0.96f)
-        );
+        main.startColor = new ParticleSystem.MinMaxGradient(primaryColor, accentColor);
 
         var em = ps.emission;
         em.enabled = false;
 
         var shape = ps.shape;
         shape.shapeType = ParticleSystemShapeType.Cone;
-        shape.angle = 32f;
-        shape.radius = 0.2f;
+        shape.angle = 40f;
+        shape.radius = 0.18f;
 
         var colLife = ps.colorOverLifetime;
         colLife.enabled = true;
@@ -119,14 +121,14 @@ public partial class AnimeBloodFX : MonoBehaviour
         grad.SetKeys(
             new[]
             {
-                new GradientColorKey(new Color(0.98f, 0.09f, 0.12f), 0f),
-                new GradientColorKey(new Color(0.52f, 0.015f, 0.025f), 0.55f),
-                new GradientColorKey(new Color(0.24f, 0.005f, 0.01f), 1f)
+                new GradientColorKey(Color.white, 0f),
+                new GradientColorKey(primaryColor, 0.45f),
+                new GradientColorKey(accentColor, 1f)
             },
             new[]
             {
                 new GradientAlphaKey(1f, 0f),
-                new GradientAlphaKey(0.92f, 0.55f),
+                new GradientAlphaKey(0.9f, 0.6f),
                 new GradientAlphaKey(0f, 1f)
             }
         );
@@ -134,20 +136,20 @@ public partial class AnimeBloodFX : MonoBehaviour
 
         var sizeLife = ps.sizeOverLifetime;
         sizeLife.enabled = true;
-        sizeLife.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1.05f, 1f, 0.22f));
+        sizeLife.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1.05f, 1f, 0.18f));
 
         var ren = ps.GetComponent<ParticleSystemRenderer>();
         ren.renderMode = ParticleSystemRenderMode.Stretch;
-        ren.velocityScale = 0.075f;
-        ren.lengthScale = 2.6f;
+        ren.velocityScale = 0.065f;
+        ren.lengthScale = 2.1f;
         ren.sharedMaterial = BloodDropMat;
         ren.sortingOrder = 24;
 
-        ps.Emit(Mathf.RoundToInt(24 * intensity));
-        Destroy(sprayObj, 1.1f);
+        ps.Emit(Mathf.RoundToInt(18 * intensity));
+        Destroy(sprayObj, 0.9f);
 
-        // 2. Crisp crimson splash droplets arcing outward around the cut
-        GameObject dropObj = new GameObject("AnimeBloodDroplets");
+        // 2. Sparkling gem motes popping radially
+        GameObject dropObj = new GameObject("CrystalSparkMotes");
         dropObj.transform.position = origin + Vector3.back * 0.2f;
 
         ParticleSystem drops = dropObj.AddComponent<ParticleSystem>();
@@ -156,22 +158,19 @@ public partial class AnimeBloodFX : MonoBehaviour
         var dMain = drops.main;
         dMain.playOnAwake = false;
         dMain.loop = false;
-        dMain.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.65f);
-        dMain.startSpeed = new ParticleSystem.MinMaxCurve(3.0f, 10.5f * intensity);
-        dMain.startSize = new ParticleSystem.MinMaxCurve(0.09f, 0.24f);
-        dMain.gravityModifier = 2.0f;
+        dMain.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.62f);
+        dMain.startSpeed = new ParticleSystem.MinMaxCurve(2.2f, 8.5f * intensity);
+        dMain.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.20f);
+        dMain.gravityModifier = 1.4f;
         dMain.simulationSpace = ParticleSystemSimulationSpace.World;
-        dMain.startColor = new ParticleSystem.MinMaxGradient(
-            new Color(0.84f, 0.03f, 0.05f, 0.96f),
-            new Color(0.36f, 0.008f, 0.018f, 0.95f)
-        );
+        dMain.startColor = new ParticleSystem.MinMaxGradient(accentColor, Color.white);
 
         var dEm = drops.emission;
         dEm.enabled = false;
 
         var dShape = drops.shape;
         dShape.shapeType = ParticleSystemShapeType.Sphere;
-        dShape.radius = 0.28f;
+        dShape.radius = 0.26f;
 
         var dCol = drops.colorOverLifetime;
         dCol.enabled = true;
@@ -181,8 +180,8 @@ public partial class AnimeBloodFX : MonoBehaviour
         dRen.sharedMaterial = BloodDropMat;
         dRen.sortingOrder = 23;
 
-        drops.Emit(Mathf.RoundToInt(18 * intensity));
-        Destroy(dropObj, 1.2f);
+        drops.Emit(Mathf.RoundToInt(14 * intensity));
+        Destroy(dropObj, 1.0f);
     }
 
     private void EmitWindblownLeaves(Vector3 origin, Vector3 slashDir, float span, float intensity)

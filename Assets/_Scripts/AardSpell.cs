@@ -348,6 +348,26 @@ public class AardSpell : SpellBase
             ApplyTelekineticImpulse(rb, aimDir3D, dist);
         }
 
+        // 1b. Shock-Vacuum Pulse: pull ALL nearby loose OrePickups straight into the player + shatter soft rock ahead!
+        var activeOres = MagicGame.Mining.OrePickup.ActivePickups;
+        for (int i = 0; i < activeOres.Count; i++)
+        {
+            var ore = activeOres[i];
+            if (ore == null) continue;
+            if (Vector3.Distance(origin, ore.transform.position) <= blastRange)
+                ore.TriggerVacuumPull(36f);
+        }
+
+        if (MagicGame.Mining.MineWorldGrid.Instance != null)
+        {
+            var prog = MagicGame.Mining.MiningProgressionManager.Instance;
+            int tier = prog != null ? prog.PickaxeTier : 1;
+            float dmg = (prog != null ? prog.PickaxeDamage : 16f) * 1.15f;
+            int blasted = MagicGame.Mining.MineWorldGrid.Instance.DamageBlocksInRadius(origin + aimDir3D * 2.2f, 2.0f, dmg, tier);
+            if (blasted > 0)
+                AnimeAudioManager.PlayBlockBreak(isOre: false);
+        }
+
         // 2. Spawn expanding air-warp crescent shockwaves, origin flare, flash light, wind streaks & grass tsunami!
         AnimeAudioManager.PlayAardBlast();
         AnimeVFXLibrary.TriggerGrassWave(

@@ -9,6 +9,7 @@ public abstract class SpellBase : MonoBehaviour
 
     protected float cooldownTimer;
     public bool IsOnCooldown => cooldownTimer > 0f;
+    public float CooldownRemaining => Mathf.Max(0f, cooldownTimer);
     public float CooldownNormalized => cooldown > 0f ? Mathf.Clamp01(cooldownTimer / cooldown) : 0f;
 
     public void ResetCooldown()

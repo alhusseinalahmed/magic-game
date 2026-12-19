@@ -220,7 +220,7 @@ public partial class GamePauseMenu : MonoBehaviour
         GUI.color = Color.white;
 
         // Title
-        GUI.Label(new Rect(px, py + 12f, panelW, 36f), "MAGIC GAME  —  PAUSED", headerStyle);
+        GUI.Label(new Rect(px, py + 12f, panelW, 36f), "ARCANE MINER  —  PAUSED", headerStyle);
 
         // Action buttons row
         float btnY = py + 58f;
@@ -234,20 +234,22 @@ public partial class GamePauseMenu : MonoBehaviour
             SetPaused(false);
         }
 
-        GUI.backgroundColor = new Color(0.95f, 0.58f, 0.22f, 1f);
-        if (GUI.Button(new Rect(btnStartX + (btnW + btnGap), btnY, btnW, 36f), "RESPAWN & RESET  [R]", buttonStyle))
+        GUI.backgroundColor = new Color(0.95f, 0.66f, 0.22f, 1f);
+        if (GUI.Button(new Rect(btnStartX + (btnW + btnGap), btnY, btnW, 36f), "WARP TO SURFACE  [R]", buttonStyle))
         {
             SetPaused(false);
             if (playerHealth != null)
-                playerHealth.RespawnPlayer(resetArena: true);
+                playerHealth.RespawnPlayer(resetArena: false);
         }
 
-        GUI.backgroundColor = new Color(0.32f, 0.78f, 1f, 1f);
-        if (GUI.Button(new Rect(btnStartX + (btnW + btnGap) * 2f, btnY, btnW, 36f), "SPAWN NEXT WAVE  [G]", buttonStyle))
+        GUI.backgroundColor = new Color(0.88f, 0.30f, 0.28f, 1f);
+        if (GUI.Button(new Rect(btnStartX + (btnW + btnGap) * 2f, btnY, btnW, 36f), "RESET SAVE & MINE", buttonStyle))
         {
             SetPaused(false);
-            if (CombatArenaManager.Instance != null)
-                CombatArenaManager.Instance.SpawnNextWave();
+            if (MagicGame.Mining.MiningProgressionManager.Instance != null)
+                MagicGame.Mining.MiningProgressionManager.Instance.ResetSaveData();
+            if (playerHealth != null)
+                playerHealth.RespawnPlayer(resetArena: false);
         }
         GUI.backgroundColor = Color.white;
 
@@ -294,13 +296,13 @@ public partial class GamePauseMenu : MonoBehaviour
         DrawControlRow(leftX, colTopY + 142f, colW, "S (Air) / C (Fly)", "Rocket Ground-Slam (Breaks Shields!)");
         DrawControlRow(leftX, colTopY + 170f, colW, "C / Ctrl / Stand", "Crouch, High-Speed Slide & Idle Slow-Mo");
 
-        // Right Column: Spells & Combat
-        GUI.Label(new Rect(rightX, colTopY, colW, 24f), "SPELLS & COMBAT", sectionStyle);
-        DrawControlRow(rightX, colTopY + 30f, colW, "Left-Click (LMB)", "4-Hit Shockwave Combo & Consecutive Barrage");
-        DrawControlRow(rightX, colTopY + 58f, colW, "Hold Left-Click", "Charged SERIOUS PUNCH (Splits Clouds & Shields!)");
-        DrawControlRow(rightX, colTopY + 86f, colW, "1 / 2 + Hold RMB", "Cleave (1-Slice) / Aard (Blast & Deflect)");
-        DrawControlRow(rightX, colTopY + 114f, colW, "G  (or F at Altar)", "Summon Next Escalating Wave");
-        DrawControlRow(rightX, colTopY + 142f, colW, "R", "Instant Respawn & Reset Arena");
+        // Right Column: Mining & Arcane Tools
+        GUI.Label(new Rect(rightX, colTopY, colW, 24f), "MINING & ARCANE TOOLS", sectionStyle);
+        DrawControlRow(rightX, colTopY + 30f, colW, "Hold Left-Click", "Swing Upgradeable Pickaxe (4th Hit = Seismic!)");
+        DrawControlRow(rightX, colTopY + 58f, colW, "1 + Hold RMB", "Geode Cleave (Slice Giant Geodes for 2x-5x Gems!)");
+        DrawControlRow(rightX, colTopY + 86f, colW, "2 + Hold RMB", "Shock-Vacuum (Pull Gems, Blast Rock & Shields)");
+        DrawControlRow(rightX, colTopY + 114f, colW, "E / B (Surface)", "Open Upgrade Forge (Buy Pick, Wings, Bag & More)");
+        DrawControlRow(rightX, colTopY + 142f, colW, "T  /  R", "Recall Warp to Surface (Unlockable) / Respawn");
         DrawControlRow(rightX, colTopY + 170f, colW, "Esc / P", "Pause / Resume Game");
 
         // Bottom Combat & Style Features Box

@@ -45,20 +45,21 @@ public class Karlson2DController : MonoBehaviour
     public float superJumpHorizontalAssist = 4.5f;
 
     [Header("Anime Flight & Infinite Hover (Press Q to Toggle)")]
-    public float flightMaxMana = 6.0f;
-    public float flightGroundRegenRate = 3.5f;
-    public float flightHoverRegenRate = 0.45f;
-    public float flightMoveDrainRate = 0.55f;
+    public float flightMaxMana = 2.8f;
+    public float flightGroundRegenRate = 6.0f;
+    public float flightUndergroundGroundRegen = 0.55f;
+    public float flightHoverRegenRate = 0.25f;
+    public float flightMoveDrainRate = 0.65f;
     public float flightMoveSpeed = 13.5f;
     public float flightAcceleration = 55f;
     public float flightHoverBobAmplitude = 0.35f;
-    public float flightBoostSpeed = 46f;
+    public float flightBoostSpeed = 36f;
     public float flightBoostDuration = 0.38f;
     public float flightBoostCooldown = 0.65f;
     public float flightBoostManaCost = 0.75f;
 
-    [Header("Karlson 2D Idle Slow-Mo")]
-    public bool enableIdleSlowMo = true;
+    [Header("Karlson 2D Idle Slow-Mo (Optional - Off by default for Chill Mining)")]
+    public bool enableIdleSlowMo = false;
     [Range(0.1f, 1f)] public float idleTimeScale = 0.5f;
     public float timeScaleLerpSpeed = 16f;
 
@@ -211,7 +212,12 @@ public class Karlson2DController : MonoBehaviour
 
     private void Update()
     {
-        if (GamePauseMenu.IsPaused) return;
+        if (GamePauseMenu.IsPaused || MagicGame.Mining.MiningHUDAndShopUI.IsShopOpen)
+        {
+            moveInput = 0f;
+            verticalInput = 0f;
+            return;
+        }
 
         Keyboard kb = Keyboard.current;
         if (kb == null) return;
@@ -453,7 +459,8 @@ public class Karlson2DController : MonoBehaviour
         {
             coyoteTimer = coyoteTime;
             airJumpsRemaining = maxAirJumps;
-            flightMana = Mathf.Min(flightMaxMana, flightMana + flightGroundRegenRate * Time.fixedDeltaTime);
+            float regenRate = transform.position.y >= -0.8f ? flightGroundRegenRate : flightUndergroundGroundRegen;
+            flightMana = Mathf.Min(flightMaxMana, flightMana + regenRate * Time.fixedDeltaTime);
             isFlying = false;
             isFlightToggled = false;
             flightBoostTimer = 0f;
@@ -719,7 +726,12 @@ public class Karlson2DController : MonoBehaviour
 
     private void HandleKarlsonTimeScale()
     {
-        if (GamePauseMenu.IsPaused) return;
+        if (GamePauseMenu.IsPaused || MagicGame.Mining.MiningHUDAndShopUI.IsShopOpen)
+        {
+            moveInput = 0f;
+            verticalInput = 0f;
+            return;
+        }
         if (isCleaveTimeStopped)
         {
             if (isIdleSlowMoActive)
@@ -896,6 +908,22 @@ public class Karlson2DController : MonoBehaviour
 
         rb.linearVelocity = new Vector3(rb.linearVelocity.x * 0.25f, 0f, 0f);
         ApplySlamShockwave(intensity);
+
+        // Meteor Drill: punch straight down through underground mine layers!
+        var mineGrid = MagicGame.Mining.MineWorldGrid.Instance;
+        if (mineGrid != null)
+        {
+            var prog = MagicGame.Mining.MiningProgressionManager.Instance;
+            int drillLayers = prog != null ? prog.MeteorDrillLayers : 1;
+            int pickTier = prog != null ? prog.PickaxeTier : 1;
+            float drillDmg = (prog != null ? prog.PickaxeDamage : 22f) * (2.6f * intensity);
+            int broken = mineGrid.DrillDownwardColumns(transform.position, drillLayers, pickTier, drillDmg);
+            if (broken > 0)
+            {
+                AnimeAudioManager.PlayBlockBreak(isOre: true);
+                MagicGame.Mining.MiningHUDAndShopUI.SpawnFloatingText(transform.position + Vector3.up * 1.4f, $"METEOR DRILL! ({broken} BLOCKS)", new Color(1f, 0.65f, 0.22f));
+            }
+        }
 
         if (animeJuice != null)
             animeJuice.OnGroundSlamLand(intensity);

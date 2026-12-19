@@ -78,6 +78,14 @@ public partial class AnimeAudioManager : MonoBehaviour
     private AudioClip clipSeriousPunchBoom;
     private AudioClip clipPropShatter;
     private AudioClip clipFistDeflect;
+    private AudioClip clipPickaxeSwing;
+    private AudioClip clipRockHit;
+    private AudioClip clipBlockBreak;
+    private AudioClip clipOreBreak;
+    private AudioClip clipGemPickup;
+    private AudioClip clipCoinCashout;
+    private AudioClip clipUpgradePurchase;
+    private AudioClip clipGeodeJackpot;
 
     private AudioSource[] oneShotPool;
     private int poolCursor;
@@ -454,6 +462,54 @@ public partial class AnimeAudioManager : MonoBehaviour
         m.PlayOneShot(null, m.clipFistDeflect, 0.86f * m.spellVolume, 0.96f, 1.06f);
     }
 
+    public static void PlayPickaxeSwing(float pitchScale = 1f)
+    {
+        var m = EnsureInstance();
+        m.PlayOneShot(null, m.clipPickaxeSwing, 0.42f * m.movementVolume, 0.94f * pitchScale, 1.06f * pitchScale);
+    }
+
+    public static void PlayRockHit(float hardness01 = 0.5f)
+    {
+        var m = EnsureInstance();
+        float p = Mathf.Lerp(0.86f, 1.24f, Mathf.Clamp01(hardness01));
+        m.PlayOneShot(null, m.clipRockHit, 0.64f * m.spellVolume, p - 0.05f, p + 0.05f);
+    }
+
+    public static void PlayBlockBreak(bool isOre)
+    {
+        var m = EnsureInstance();
+        AudioClip c = isOre ? m.clipOreBreak : m.clipBlockBreak;
+        m.PlayOneShot(null, c, (isOre ? 0.78f : 0.68f) * m.spellVolume, 0.92f, 1.08f);
+    }
+
+    public static void PlayGemPickup(int streak = 0)
+    {
+        var m = EnsureInstance();
+        // Rising pentatonic scale for hyper-addictive gem collection dopamine!
+        float[] pentatonic = { 1.0f, 1.122f, 1.26f, 1.498f, 1.682f, 2.0f, 2.245f, 2.52f };
+        float pitch = pentatonic[Mathf.Clamp(streak, 0, pentatonic.Length - 1)];
+        m.PlayOneShot(null, m.clipGemPickup, 0.54f * m.spellVolume, pitch, pitch * 1.02f);
+    }
+
+    public static void PlayCoinCashout(int streak = 0)
+    {
+        var m = EnsureInstance();
+        float pitch = 1.0f + Mathf.Min(streak, 16) * 0.055f;
+        m.PlayOneShot(null, m.clipCoinCashout, 0.58f * m.spellVolume, pitch, pitch * 1.02f);
+    }
+
+    public static void PlayUpgradePurchase()
+    {
+        var m = EnsureInstance();
+        m.PlayOneShot(null, m.clipUpgradePurchase, 0.82f * m.spellVolume, 0.98f, 1.02f);
+    }
+
+    public static void PlayGeodeJackpot()
+    {
+        var m = EnsureInstance();
+        m.PlayOneShot(null, m.clipGeodeJackpot, 0.94f * m.spellVolume, 0.97f, 1.03f);
+    }
+
     // -------------------------------------------------------------------------
     // PROCEDURAL ANIME AUDIO SYNTHESIZER (44.1 kHz Filtered DSP)
     // -------------------------------------------------------------------------
@@ -499,6 +555,14 @@ public partial class AnimeAudioManager : MonoBehaviour
         clipSeriousPunchBoom = BuildSeriousPunchBoom();
         clipPropShatter = BuildPropShatter();
         clipFistDeflect = BuildFistDeflect();
+        clipPickaxeSwing = BuildPickaxeSwing();
+        clipRockHit = BuildRockHit();
+        clipBlockBreak = BuildBlockBreak();
+        clipOreBreak = BuildOreBreak();
+        clipGemPickup = BuildGemPickup();
+        clipCoinCashout = BuildCoinCashout();
+        clipUpgradePurchase = BuildUpgradePurchase();
+        clipGeodeJackpot = BuildGeodeJackpot();
     }
 
     // 1. Anime Time-Freeze Bass Drop + Glass Harmonic Chime
@@ -1452,6 +1516,185 @@ public partial class AnimeAudioManager : MonoBehaviour
             data[i] = SoftClip((Mathf.Sin(p1) * 0.65f + Mathf.Sin(p2) * 0.95f) * env * 1.35f);
         }
         return CreateClip("SFX_FistDeflect", data);
+    }
+
+    // 39. Crisp Weighted Pickaxe Swing Whoosh
+    private AudioClip BuildPickaxeSwing()
+    {
+        float dur = 0.14f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        var rng = new System.Random(3901);
+        float lp = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float u = i / (float)n;
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            float cutoff = Mathf.Lerp(420f, 2200f, Mathf.Sin(u * Mathf.PI));
+            lp += CutoffAlpha(cutoff) * (white - lp);
+            float env = Mathf.Sin(u * Mathf.PI) * Mathf.Exp(-u * 1.4f);
+            data[i] = SoftClip(lp * env * 1.6f);
+        }
+        return CreateClip("SFX_PickaxeSwing", data);
+    }
+
+    // 40. Tactile Pickaxe-on-Rock Clack / Metallic Tink
+    private AudioClip BuildRockHit()
+    {
+        float dur = 0.16f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        var rng = new System.Random(4001);
+        float lp = 0f, pBody = 0f, pTink = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float u = i / (float)n;
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += CutoffAlpha(1600f) * (white - lp);
+            pBody += (2f * Mathf.PI * Mathf.Lerp(260f, 88f, u)) / SampleRate;
+            pTink += (2f * Mathf.PI * 1950f) / SampleRate;
+            float crunch = (lp * 0.85f + Mathf.Sin(pBody) * 0.7f) * Mathf.Exp(-u * 18f);
+            float tink = Mathf.Sin(pTink) * 0.42f * Mathf.Exp(-u * 24f);
+            data[i] = SoftClip((crunch + tink) * 1.35f);
+        }
+        return CreateClip("SFX_RockHit", data);
+    }
+
+    // 41. Chunky Dirt / Rock Block Shatter Crunch
+    private AudioClip BuildBlockBreak()
+    {
+        float dur = 0.24f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        var rng = new System.Random(4101);
+        float lp = 0f, pPop = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float u = i / (float)n;
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += CutoffAlpha(Mathf.Lerp(1800f, 380f, u)) * (white - lp);
+            pPop += (2f * Mathf.PI * Mathf.Lerp(185f, 48f, u)) / SampleRate;
+            float gravel = ((i % 480 < 110) ? 0.55f : 0.22f) * lp * Mathf.Exp(-u * 8.5f);
+            float thud = Mathf.Sin(pPop) * 0.75f * Mathf.Exp(-u * 12f);
+            data[i] = SoftClip((gravel + thud) * 1.35f);
+        }
+        return CreateClip("SFX_BlockBreak", data);
+    }
+
+    // 42. Sparkling Ore Block Break (Crunch + Bright Crystal Chime!)
+    private AudioClip BuildOreBreak()
+    {
+        float dur = 0.34f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        var rng = new System.Random(4201);
+        float lp = 0f, p1 = 0f, p2 = 0f, pSub = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float u = i / (float)n;
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += CutoffAlpha(1400f) * (white - lp);
+            pSub += (2f * Mathf.PI * Mathf.Lerp(210f, 65f, u)) / SampleRate;
+            p1 += (2f * Mathf.PI * 1046.5f) / SampleRate; // C6 sparkle
+            p2 += (2f * Mathf.PI * 1568.0f) / SampleRate; // G6 harmonic
+            float rock = (lp * 0.65f + Mathf.Sin(pSub) * 0.65f) * Mathf.Exp(-u * 11f);
+            float chime = (Mathf.Sin(p1) * 0.45f + Mathf.Sin(p2) * 0.32f) * Mathf.Exp(-u * 7.5f);
+            data[i] = SoftClip((rock + chime) * 1.25f);
+        }
+        return CreateClip("SFX_OreBreak", data);
+    }
+
+    // 43. Bright Pure Crystal Gem Pickup Ping
+    private AudioClip BuildGemPickup()
+    {
+        float dur = 0.22f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        float p1 = 0f, p2 = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float u = i / (float)n;
+            p1 += (2f * Mathf.PI * 880f) / SampleRate;   // A5
+            p2 += (2f * Mathf.PI * 1760f) / SampleRate;  // A6 shimmer
+            float env = Mathf.Min(1f, u * 45f) * Mathf.Exp(-u * 10.5f);
+            data[i] = SoftClip((Mathf.Sin(p1) * 0.7f + Mathf.Sin(p2) * 0.38f) * env * 1.15f);
+        }
+        return CreateClip("SFX_GemPickup", data);
+    }
+
+    // 44. Metallic Coin Cashout Chime for Auto-Sell Pad!
+    private AudioClip BuildCoinCashout()
+    {
+        float dur = 0.24f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        float p1 = 0f, p2 = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float u = i / (float)n;
+            float f1 = u < 0.22f ? 1318.5f : 1975.5f; // E6 -> B6 classic coin jump!
+            p1 += (2f * Mathf.PI * f1) / SampleRate;
+            p2 += (2f * Mathf.PI * (f1 * 1.5f)) / SampleRate;
+            float env = Mathf.Min(1f, u * 60f) * Mathf.Exp(-u * 9.0f);
+            data[i] = SoftClip((Mathf.Sin(p1) * 0.65f + Mathf.Sin(p2) * 0.25f) * env * 1.15f);
+        }
+        return CreateClip("SFX_CoinCashout", data);
+    }
+
+    // 45. Triumphant Anvil + Major Chord Upgrade Fanfare
+    private AudioClip BuildUpgradePurchase()
+    {
+        float dur = 0.58f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        float[] notes = { 523.25f, 659.25f, 783.99f, 1046.5f }; // C5-E5-G5-C6 arpeggio
+        float[] phases = new float[4];
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)SampleRate;
+            float sum = 0f;
+            for (int k = 0; k < 4; k++)
+            {
+                float start = k * 0.055f;
+                if (t < start) continue;
+                float lt = t - start;
+                phases[k] += (2f * Mathf.PI * notes[k]) / SampleRate;
+                sum += Mathf.Sin(phases[k]) * 0.34f * Mathf.Exp(-lt * 5.2f);
+            }
+            data[i] = SoftClip(sum * 1.3f);
+        }
+        return CreateClip("SFX_UpgradePurchase", data);
+    }
+
+    // 46. Massive Geode Cleave Jackpot Crystal Shatter!
+    private AudioClip BuildGeodeJackpot()
+    {
+        float dur = 0.72f;
+        int n = Mathf.RoundToInt(dur * SampleRate);
+        float[] data = new float[n];
+        var rng = new System.Random(4601);
+        float[] freqs = { 587.33f, 880f, 1174.66f, 1760f, 2349.32f };
+        float[] ph = new float[freqs.Length];
+        float pSub = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)SampleRate;
+            float u = t / dur;
+            pSub += (2f * Mathf.PI * Mathf.Lerp(160f, 38f, u)) / SampleRate;
+            float sub = Mathf.Sin(pSub) * 0.85f * Mathf.Exp(-u * 6.5f);
+            float crystal = 0f;
+            for (int k = 0; k < freqs.Length; k++)
+            {
+                float delay = k * 0.032f;
+                if (t < delay) continue;
+                float lt = t - delay;
+                ph[k] += (2f * Mathf.PI * freqs[k]) / SampleRate;
+                crystal += Mathf.Sin(ph[k]) * 0.25f * Mathf.Exp(-lt * 4.5f);
+            }
+            float shimmer = (float)(rng.NextDouble() * 2.0 - 1.0) * 0.22f * Mathf.Exp(-u * 9.0f);
+            data[i] = SoftClip((sub + crystal + shimmer) * 1.2f);
+        }
+        return CreateClip("SFX_GeodeJackpot", data);
     }
 
     private static float CutoffAlpha(float hz)

@@ -11,6 +11,10 @@ public partial class CombatArenaManager : MonoBehaviour
 {
     public static CombatArenaManager Instance { get; private set; }
 
+    [Header("Mode")]
+    [Tooltip("Disabled in Mining Mode so endless surface waves never interrupt chill mining.")]
+    public bool enableWaveArena = false;
+
     [Header("Enemy Prefabs")]
     public GameObject strikerPrefab;
     public GameObject casterPrefab;
@@ -110,7 +114,7 @@ public partial class CombatArenaManager : MonoBehaviour
                 activeEnemies.Add(initialEnemies[i]);
         }
 
-        if (activeEnemies.Count > 0)
+        if (enableWaveArena && activeEnemies.Count > 0)
             ShowBanner("WAVE 1 — MEADOW AMBUSH!", new Color(1f, 0.85f, 0.4f), 1.8f);
     }
 
@@ -136,7 +140,7 @@ public partial class CombatArenaManager : MonoBehaviour
         if (bannerTimer > 0f)
             bannerTimer -= dt;
 
-        if (Keyboard.current == null) return;
+        if (!enableWaveArena || Keyboard.current == null) return;
 
         bool triggerNextWave = Keyboard.current.gKey.wasPressedThisFrame;
         if (!triggerNextWave && Keyboard.current.fKey.wasPressedThisFrame && playerTransform != null)

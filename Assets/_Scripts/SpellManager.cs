@@ -8,7 +8,7 @@ public class SpellManager : MonoBehaviour
     public int startingSlot = 0; // 0 = Key 1 (Cleave)
 
     [Header("Hotbar HUD")]
-    public bool showHotbarHUD = true;
+    public bool showHotbarHUD = false;
 
     private int activeSlotIndex = -1;
     public SpellBase ActiveSpell => (activeSlotIndex >= 0 && activeSlotIndex < spellSlots.Length)
@@ -27,7 +27,7 @@ public class SpellManager : MonoBehaviour
 
     private void Update()
     {
-        if (GamePauseMenu.IsPaused) return;
+        if (GamePauseMenu.IsPaused || MagicGame.Mining.MiningHUDAndShopUI.IsShopOpen) return;
 
         Keyboard kb = Keyboard.current;
         Mouse mouse = Mouse.current;

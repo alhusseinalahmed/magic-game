@@ -42,18 +42,16 @@ public static class PlayerAnimatorUpgrader
         EnsureParam(ctrl, "HardLandTrigger", AnimatorControllerParameterType.Trigger);
         EnsureParam(ctrl, "DeathTrigger", AnimatorControllerParameterType.Trigger);
 
-        // Remove scrapped Sword parameters cleanly
+        // Remove scrapped Sword & Unarmed Boxing parameters cleanly
         RemoveParamIfExists(ctrl, "SwordSlashTrigger");
         RemoveParamIfExists(ctrl, "SwordComboIndex");
         RemoveParamIfExists(ctrl, "IsGreatsword");
         RemoveParamIfExists(ctrl, "SwordSpeedMult");
         RemoveParamIfExists(ctrl, "IsWeaponDrawn");
-
-        // Unarmed One Punch Man Boxing parameters
-        EnsureParam(ctrl, "PunchTrigger", AnimatorControllerParameterType.Trigger);
-        EnsureParam(ctrl, "PunchIndex", AnimatorControllerParameterType.Int);
-        EnsureParam(ctrl, "PunchSpeedMult", AnimatorControllerParameterType.Float);
-        EnsureParam(ctrl, "IsInFightStance", AnimatorControllerParameterType.Bool);
+        RemoveParamIfExists(ctrl, "PunchTrigger");
+        RemoveParamIfExists(ctrl, "PunchIndex");
+        RemoveParamIfExists(ctrl, "PunchSpeedMult");
+        RemoveParamIfExists(ctrl, "IsInFightStance");
 
         // 2. Discover & configure any Mixamo FBX clips in Assets/_Animations/
         string[] fbxFiles = Directory.Exists(AnimDir)
@@ -68,12 +66,6 @@ public static class PlayerAnimatorUpgrader
         AnimationClip clipFlying = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, "flying", "flight");
         AnimationClip clipHit = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "hit reaction", "stomach hit", "reaction");
         AnimationClip clipDeath = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, "death", "dying");
-        // Trim Mixamo Boxing clips to exact peak-punch velocity windows for blistering OPM responsiveness!
-        AnimationClip clipFightIdle = FindAndConfigureClip(fbxFiles, refAvatar, loop: true, bakeXZ: true, "fighting idle", "fight idle", "boxing");
-        AnimationClip clipJab = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 10f, 52f, "jab cross", "punching");
-        AnimationClip clipHook = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 12f, 44f, "hook");
-        AnimationClip clipUppercut = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 4f, 46f, "uppercut");
-        AnimationClip clipSeriousPunch = FindAndConfigureClip(fbxFiles, refAvatar, loop: false, bakeXZ: true, 44f, 92f, "cross punch");
 
         AnimatorStateMachine sm = ctrl.layers[0].stateMachine;
         AnimatorState idleState = FindStateExact(sm, "Idle") ?? FindStateByKeywords(sm, "idle");
@@ -308,7 +300,7 @@ public static class PlayerAnimatorUpgrader
         if (flightRef != null)
             EnsureAnyStateTransition(sm, flightRef, 0.12f, (AnimatorConditionMode.If, "IsFlying", 0f));
 
-        // 10. Clean out scrapped Sword states on Layer 1 and wire One Punch Man Boxing Combo + Rapid Barrage!
+        // 10. Clean out scrapped Sword & Boxing states on Layer 1 so procedural Pickaxe + Spell IK owns the arms cleanly
         if (ctrl.layers.Length > 1)
         {
             AnimatorStateMachine upperSm = ctrl.layers[1].stateMachine;
@@ -319,9 +311,8 @@ public static class PlayerAnimatorUpgrader
                 upperSm.defaultState = emptyUpper;
             }
 
-            // Remove old scrapped sword states cleanly
-            string[] oldSwordStates = { "Sword Idle", "Sword Slash 1", "Sword Slash 2", "Sword Slash 3" };
-            foreach (string oldName in oldSwordStates)
+            string[] oldUpperStates = { "Sword Idle", "Sword Slash 1", "Sword Slash 2", "Sword Slash 3", "Fight Idle", "Punch 1", "Punch 2", "Punch 3", "Punch 4", "Punch 5" };
+            foreach (string oldName in oldUpperStates)
             {
                 AnimatorState oldSt = FindStateExact(upperSm, oldName);
                 if (oldSt == null) continue;
@@ -331,75 +322,7 @@ public static class PlayerAnimatorUpgrader
                     if (tr.destinationState == oldSt) emptyUpper.RemoveTransition(tr);
                 upperSm.RemoveState(oldSt);
             }
-
-            if (clipJab != null || clipHook != null || clipUppercut != null || clipSeriousPunch != null)
-            {
-                AnimationClip cJab = clipJab ?? clipHook ?? clipSeriousPunch;
-                AnimationClip cHook = clipHook ?? cJab;
-                AnimationClip cUpper = clipUppercut ?? cHook;
-                AnimationClip cSerious = clipSeriousPunch ?? cHook;
-
-                AnimatorState fightIdle = null;
-                if (clipFightIdle != null)
-                {
-                    fightIdle = GetOrCreateState(upperSm, "Fight Idle", clipFightIdle, new Vector3(240f, 260f, 0f));
-                    foreach (var tr in emptyUpper.transitions.ToArray())
-                        if (tr.destinationState == fightIdle) emptyUpper.RemoveTransition(tr);
-                    foreach (var tr in fightIdle.transitions.ToArray())
-                        fightIdle.RemoveTransition(tr);
-
-                    EnsureTransition(emptyUpper, fightIdle, 0.10f, false, (AnimatorConditionMode.If, "IsInFightStance", 0f));
-                    EnsureTransition(fightIdle, emptyUpper, 0.14f, false, (AnimatorConditionMode.IfNot, "IsInFightStance", 0f));
-                    wired.Add($"Fight Idle ({clipFightIdle.name})");
-                }
-
-                AnimatorState p1 = GetOrCreateState(upperSm, "Punch 1", cJab, new Vector3(520f, -20f, 0f));
-                AnimatorState p2 = GetOrCreateState(upperSm, "Punch 2", cHook, new Vector3(520f, 60f, 0f));
-                AnimatorState p3 = GetOrCreateState(upperSm, "Punch 3", cUpper, new Vector3(520f, 140f, 0f));
-                AnimatorState p4 = GetOrCreateState(upperSm, "Punch 4", cSerious, new Vector3(520f, 220f, 0f));
-                AnimatorState pBar = GetOrCreateState(upperSm, "Punch 5", cJab, new Vector3(520f, 300f, 0f));
-
-                p1.mirror = false; p1.speed = 2.05f;
-                p2.mirror = false; p2.speed = 1.95f;
-                p3.mirror = false; p3.speed = 1.90f;
-                p4.mirror = false; p4.speed = 1.75f;
-                pBar.mirror = true; pBar.speed = 2.20f; // Mirrored jab for blazing left-right-left-right OPM barrage!
-
-                var punchStates = new[] { p1, p2, p3, p4, pBar };
-                for (int i = 0; i < punchStates.Length; i++)
-                {
-                    var st = punchStates[i];
-                    st.speedParameterActive = true;
-                    st.speedParameter = "PunchSpeedMult";
-                    foreach (var tr in st.transitions.ToArray())
-                        st.RemoveTransition(tr);
-
-                    if (fightIdle != null)
-                    {
-                        EnsureTransition(st, fightIdle, 0.08f, true, exitTimeOverride: 0.82f, conditions: new[] { (AnimatorConditionMode.If, "IsInFightStance", 0f) });
-                        EnsureTransition(st, emptyUpper, 0.08f, true, exitTimeOverride: 0.82f, conditions: new[] { (AnimatorConditionMode.IfNot, "IsInFightStance", 0f) });
-                    }
-                    else
-                    {
-                        EnsureTransition(st, emptyUpper, 0.08f, true, exitTimeOverride: 0.82f);
-                    }
-                }
-
-                foreach (var tr in upperSm.anyStateTransitions.ToArray())
-                {
-                    if (punchStates.Contains(tr.destinationState))
-                        upperSm.RemoveAnyStateTransition(tr);
-                }
-
-                for (int i = 0; i < punchStates.Length; i++)
-                {
-                    EnsureAnyStateTransition(upperSm, punchStates[i], 0.02f,
-                        (AnimatorConditionMode.If, "PunchTrigger", 0f),
-                        (AnimatorConditionMode.Equals, "PunchIndex", (float)i));
-                }
-
-                wired.Add($"OPM Boxing Combo ({cJab.name} / {cHook.name} / {cUpper.name} / {cSerious.name})");
-            }
+            wired.Add("Layer 1 Cleaned (Pickaxe + Spell IK Ready)");
         }
 
         EditorUtility.SetDirty(ctrl);
